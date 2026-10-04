@@ -771,7 +771,7 @@
         if (state.hookInstalled === false) {
             // Nothing asks for a rebuild without the Claude Code hook: "up to date" would be a lie.
             var hook = document.createElement('div');
-            hook.textContent = '⚠ Claude Code の hook が未設定のため追従しません（Neovim で :CallCanvasInstallHook）';
+            hook.textContent = '⚠ Claude Code の hook が未設定のため追従しません（Neovim で :CallCanvasInstall）';
             hook.setAttribute('style', 'color:#ffd479;white-space:normal');
             liveRow.appendChild(hook);
         }

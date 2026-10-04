@@ -396,7 +396,6 @@ function loadExtensionHostFunctions() {
         // Root re-analysis planning (src/reanalysis.ts)
         'readAnalysisRecord',
         'pickRootWindow',
-        'computeGraphDepth',
         'toCodeLines',
         'codeToString',
         'windowKey',
@@ -406,6 +405,7 @@ function loadExtensionHostFunctions() {
         'resolveDeclarationLine',
         'buildReanalysisPlan',
         'preserveLineComments',
+        'carryCanvasFilters',
         'withAnalysisMetadata',
         'summarizeReanalysis',
     ];
@@ -583,6 +583,17 @@ function loadWebviewFunctions(settingsOverride) {
         'layoutGroupedWindows',
         'computeGroupFrames',
         'buildWindowChangeDecor',
+        // Canvas filter (windows hidden on the canvas)
+        'isWindowShown',
+        'normalizeCanvasFilters',
+        'hasCanvasFilters',
+        'canvasFilterClassKey',
+        'canvasFilterPackageKey',
+        'javaNameOfPath',
+        'canvasFilterLabel',
+        'canvasFilterCodeText',
+        'isAccessorWindow',
+        'computeCanvasFilter',
         // Step navigation (← / →)
         'buildStepModel',
         'stepEnterableCalls',

@@ -78,6 +78,24 @@ const testRegistry = {
         },
         args: (input) => [input],
     },
+    // キャンバスのフィルタ: 隠すウィンドウ（一致 + そこからしか届かない呼び出し先）と件数
+    'canvas-filter': {
+        fn: (input) => {
+            const r = wv.computeCanvasFilter(input);
+            return { hidden: [...r.hidden].sort(), matched: [...r.matched].sort(), counts: r.counts };
+        },
+        args: (input) => [input],
+        clone: true,
+    },
+    'canvas-filter-label': {
+        fn: wv.canvasFilterLabel,
+        args: (input) => [input.kind, input.key],
+    },
+    'carry-canvas-filters': {
+        fn: ext.carryCanvasFilters,
+        args: (input) => [input.oldJson, input.newData],
+        clone: true,
+    },
     'changeset-canvas': {
         fn: (input) => require(path.join(helpersDir, 'changeset-canvas.js')).runScenario(input, wv),
         args: (input) => [input],
@@ -220,10 +238,6 @@ const testRegistry = {
         fn: ext.pickRootWindow,
         args: (input) => [input.windows, input.connections, input.rootWindowId],
     },
-    'compute-graph-depth': {
-        fn: ext.computeGraphDepth,
-        args: (input) => [input.connections, input.rootId],
-    },
     'find-declaration-line-offset': {
         fn: ext.findDeclarationLineOffset,
         args: (input) => [input.code],
@@ -234,7 +248,7 @@ const testRegistry = {
     },
     'build-reanalysis-plan': {
         fn: ext.buildReanalysisPlan,
-        args: (input) => [input.currentJson, input.defaults],
+        args: (input) => [input.currentJson],
         clone: true,
     },
     'preserve-line-comments': {

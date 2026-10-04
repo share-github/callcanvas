@@ -2,7 +2,6 @@ package tools.depquery;
 
 import java.nio.file.Path;
 import java.util.*;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -12,9 +11,8 @@ class AnalyzerConfig {
     List<Path> srcRoots = new ArrayList<>();
     List<Path> classDirs = new ArrayList<>();
     List<String> roots = new ArrayList<>();
-    int depth = 2;
-    List<String> includes = new ArrayList<>();
-    List<String> excludes = new ArrayList<>();
+    /** 解析の階層数。-1 = 制限なし（outgoing は呼び出し先が尽きるまで、incoming はルートまで） */
+    int depth = -1;
     Path outDir;
     Set<String> formats = new HashSet<>();
     List<Path> cpJars = new ArrayList<>();
@@ -40,8 +38,6 @@ class AnalyzerConfig {
     String rootClassFqn = null;
     /** 変更集合キャンバスの入力（変更ファイルと hunk の JSON）。指定時は {@link ChangeSetAnalyzer} で解析する */
     Path changedMethodsPath = null;
-    List<Pattern> includePatterns = new ArrayList<>();
-    List<Pattern> excludePatterns = new ArrayList<>();
 
     static AnalyzerConfig parse(String[] args) {
         var cfg = new AnalyzerConfig();
@@ -52,8 +48,6 @@ class AnalyzerConfig {
                 case "--root" -> cfg.roots.add(args[++i]);
                 case "--root-class" -> cfg.rootClassFqn = args[++i];
                 case "--depth" -> cfg.depth = Integer.parseInt(args[++i]);
-                case "--include" -> cfg.includes = Arrays.stream(args[++i].split(",")).map(String::trim).toList();
-                case "--exclude" -> cfg.excludes = Arrays.stream(args[++i].split(",")).map(String::trim).toList();
                 case "--out" -> cfg.outDir = Path.of(args[++i]);
                 case "--format" ->
                     cfg.formats = Arrays.stream(args[++i].split(",")).map(String::trim).collect(Collectors.toSet());
@@ -80,10 +74,8 @@ class AnalyzerConfig {
                                       --classes <path>    Compiled class directories (comma-separated)
                                       --root <sig>        Root method signature (e.g., MyClass#method(String))
                                       --root-class <fqn>  Root class FQN (class-level analysis; exclusive with --root)
-                                      --depth <n>         Maximum analysis depth (default: 2, -1 for unlimited/to root)
+                                      --depth <n>         Analysis depth: n >= 1 levels, or -1 for unlimited/to root (default: -1)
                                       --direction <dir>   Analysis direction: outgoing (callees) or incoming (callers) (default: outgoing)
-                                      --include <pattern> Include patterns (comma-separated)
-                                      --exclude <pattern> Exclude patterns (comma-separated)
                                       --out <path>        Output directory (default: build/depgraph)
                                       --format <formats>  Output formats: mermaid,json,seq,call-hierarchy,callcanvas
                                       --cp <jars>         Additional JARs for classpath (comma-separated)
@@ -106,11 +98,10 @@ class AnalyzerConfig {
         }
         if (cfg.formats.isEmpty())
             cfg.formats = Set.of("mermaid", "json");
-        if (cfg.depth == 0)
-            cfg.depth = 2;
-        if (cfg.depth < -1) {
-            System.err.println("[WARN] Invalid --depth value: " + cfg.depth + ", using default (2)");
-            cfg.depth = 2;
+        if (cfg.depth == 0 || cfg.depth < -1) {
+            System.err.println("[ERROR] Invalid --depth value: " + cfg.depth);
+            System.err.println("        Must be >= 1, or -1 for unlimited");
+            System.exit(1);
         }
         if (cfg.srcRoots.isEmpty())
             cfg.srcRoots = List.of(Path.of("src/main/java"));
@@ -120,25 +111,6 @@ class AnalyzerConfig {
             System.err.println("[ERROR] Invalid --direction value: " + cfg.direction);
             System.err.println("        Must be 'outgoing' or 'incoming'");
             System.exit(1);
-        }
-        if (cfg.depth == -1 && cfg.direction.equals("outgoing")) {
-            System.err.println("[WARN] --depth -1 (unlimited) is only supported with --direction incoming. Using default depth (2).");
-            cfg.depth = 2;
-        }
-
-        for (String inc : cfg.includes) {
-            String re = inc.replace("**", "__DOUBLESTAR__")
-                          .replace("*", "[^.]*")
-                          .replace(".", "\\.")
-                          .replace("__DOUBLESTAR__", ".*");
-            cfg.includePatterns.add(Pattern.compile(re));
-        }
-        for (String exc : cfg.excludes) {
-            String re = exc.replace("**", "__DOUBLESTAR__")
-                          .replace("*", "[^.]*")
-                          .replace(".", "\\.")
-                          .replace("__DOUBLESTAR__", ".*");
-            cfg.excludePatterns.add(Pattern.compile(re));
         }
 
         return cfg;

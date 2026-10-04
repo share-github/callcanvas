@@ -74,12 +74,4 @@ class NodeFactory {
         );
         g.addOrUpdateNode(node);
     }
-
-    static boolean acceptByFilter(String callee, AnalyzerConfig cfg) {
-        String classPart = callee.contains("#") ? callee.substring(0, callee.indexOf('#')) : callee;
-        boolean inc = cfg.includePatterns.isEmpty() ||
-                      cfg.includePatterns.stream().anyMatch(p -> p.matcher(classPart).matches());
-        boolean exc = cfg.excludePatterns.stream().anyMatch(p -> p.matcher(classPart).matches());
-        return inc && !exc;
-    }
 }

@@ -10,6 +10,7 @@ import {
     buildReanalysisPlan,
     pickRootWindow,
     preserveLineComments,
+    carryCanvasFilters,
     readAnalysisRecord,
     summarizeReanalysis,
     withAnalysisMetadata
@@ -775,8 +776,7 @@ async function reanalyzeRootMethod(
         return;
     }
 
-    // Language decides which depth setting the plan falls back to, so resolve the
-    // root window first (recorded id > graph entry > windows[0]).
+    // Resolve the language from the root window (recorded id > graph entry > windows[0]).
     const record = readAnalysisRecord(currentJson);
     const probeRoot = pickRootWindow(currentJson.windows, currentJson.connections, record.rootWindowId);
     const langPath = record.rootFilePath || (probeRoot ? probeRoot.filePath : '');
@@ -786,12 +786,7 @@ async function reanalyzeRootMethod(
         return;
     }
 
-    const depthSection = lang === 'java'
-        ? 'javaCallHierarchy'
-        : (lang === 'typescript' ? 'tsCallHierarchy' : 'jsCallHierarchy');
-    const configDepth = vscode.workspace.getConfiguration(depthSection).get<number>('depth', 5);
-
-    const plan = buildReanalysisPlan(currentJson, { depth: configDepth });
+    const plan = buildReanalysisPlan(currentJson);
     if (!plan || !plan.rootFilePath) {
         vscode.window.showErrorMessage('ルートメソッドが見つかりません');
         return;
@@ -834,7 +829,7 @@ async function reanalyzeRootMethod(
     }
 
     const summary = summarizeReanalysis(currentJson, result.data);
-    const newData = withAnalysisMetadata(preserveLineComments(currentJson, result.data), {
+    const newData = withAnalysisMetadata(carryCanvasFilters(currentJson, preserveLineComments(currentJson, result.data)), {
         language: lang,
         root: plan.rootClass ? undefined : (result.signature || plan.methodSignature || undefined),
         rootClass: plan.rootClass || undefined,

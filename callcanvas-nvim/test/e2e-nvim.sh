@@ -530,6 +530,44 @@ else
     bad "skill command '$SKILL_CMD': $SKILL_OUT"
 fi
 
+INDEX_SKILL="$WORK/skills/callcanvas-index/SKILL.md"
+if [[ -f "$INDEX_SKILL" ]] && grep -q '^name: callcanvas-index$' "$INDEX_SKILL" && ! grep -q '{{' "$INDEX_SKILL"; then
+    ok "callcanvas-index skill written with the placeholders filled in"
+else
+    bad "index skill file: $(head -5 "$INDEX_SKILL" 2>/dev/null)"
+fi
+# its build-index command builds an index from the shell, as written
+INDEX_CMD="$(sed -n 's/^CALLCANVAS = //p' "$INDEX_SKILL" 2>/dev/null)"
+mkdir -p "$WORK/java-project/src/main/java/com/example"
+printf '<project><modelVersion>4.0.0</modelVersion><groupId>x</groupId><artifactId>p</artifactId><version>1</version></project>\n' > "$WORK/java-project/pom.xml"
+printf 'package com.example;\n\npublic class A {\n    void a() {\n    }\n}\n' > "$WORK/java-project/src/main/java/com/example/A.java"
+INDEX_OUT="$(eval "$INDEX_CMD build-index --root '$WORK/java-project'" 2>&1 | tail -1)"
+if [[ "$INDEX_OUT" == '{"ok":true}' && -f "$WORK/java-project/.callcanvas-cache/call-index.meta" ]]; then
+    ok "the index skill's build-index command builds the index ($INDEX_OUT)"
+else
+    bad "index skill command '$INDEX_CMD build-index': $INDEX_OUT"
+fi
+
+step ":CallCanvasInstall puts in the hooks and the skills at once (! takes both out)"
+# CLAUDE_CONFIG_DIR points the hooks (settings.json) and the skills at a scratch directory
+CLAUDE_DIR="$WORK/claude-config"
+mkdir -p "$CLAUDE_DIR"
+nvim --server "$SOCK" --remote-expr "execute('lua vim.env.CLAUDE_CONFIG_DIR = \"$CLAUDE_DIR\"')" >/dev/null 2>&1
+nvim --server "$SOCK" --remote-expr "execute('CallCanvasInstall')" >/dev/null 2>&1
+if grep -q 'cli.js\\" notify' "$CLAUDE_DIR/settings.json" 2>/dev/null && grep -q 'cli.js\\" index-hook' "$CLAUDE_DIR/settings.json" 2>/dev/null \
+    && [[ -f "$CLAUDE_DIR/skills/callcanvas-comment/SKILL.md" && -f "$CLAUDE_DIR/skills/callcanvas-index/SKILL.md" ]]; then
+    ok "hooks (notify, index-hook) and skills (comment, index) installed"
+else
+    bad "after :CallCanvasInstall: $(cat "$CLAUDE_DIR/settings.json" 2>/dev/null) / $(ls "$CLAUDE_DIR/skills" 2>/dev/null)"
+fi
+nvim --server "$SOCK" --remote-expr "execute('CallCanvasInstall!')" >/dev/null 2>&1
+if ! grep -q 'cli.js' "$CLAUDE_DIR/settings.json" 2>/dev/null && [[ ! -e "$CLAUDE_DIR/skills/callcanvas-comment" && ! -e "$CLAUDE_DIR/skills/callcanvas-index" ]]; then
+    ok ":CallCanvasInstall! removes the hooks and the skills"
+else
+    bad "after :CallCanvasInstall!: $(cat "$CLAUDE_DIR/settings.json" 2>/dev/null) / $(ls "$CLAUDE_DIR/skills" 2>/dev/null)"
+fi
+nvim --server "$SOCK" --remote-expr "execute('lua vim.env.CLAUDE_CONFIG_DIR = nil')" >/dev/null 2>&1
+
 step "host rejects an unauthenticated request"
 CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/?t=nope")"
 if [[ "$CODE" == "403" ]]; then

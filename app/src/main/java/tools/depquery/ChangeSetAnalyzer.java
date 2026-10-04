@@ -451,13 +451,13 @@ class ChangeSetAnalyzer {
     /**
      * 種 s の祖先 → s までの距離を返す（s 自身は 0）。child には祖先から s へ向かう次のメソッドを書く。
      * 呼び出し元は既存の呼び出し元解析（「ルートまで解析」= --direction incoming --depth -1）と同じ
-     * {@link CallGraphAnalyzer#collectIncomingCalls} で集める（辿り方・停止条件・include/exclude は同じ）。
+     * {@link CallGraphAnalyzer#collectIncomingCalls} で集める（辿り方・停止条件は同じ）。
      * 別の種は祖先にしない（種どうしは下向き探索でつながる）。
      */
     Map<String, Integer> searchUp(String s, Set<String> seeds, Map<String, String> child) {
         var g = new GraphModels.Graph();
         NodeFactory.createNodeFromEntry(g, index.getMethod(s));
-        CallGraphAnalyzer.collectIncomingCalls(g, cfg, index, CallGraphAnalyzer.MAX_INCOMING_DEPTH);
+        CallGraphAnalyzer.collectIncomingCalls(g, cfg, index, -1);
         Map<String, Set<String>> callersOf = new HashMap<>();
         for (GraphModels.Edge e : g.edges) {
             callersOf.computeIfAbsent(e.to, k -> new TreeSet<>()).add(e.from);
@@ -484,7 +484,7 @@ class ChangeSetAnalyzer {
             if (e == null) return List.of();
             Set<String> out = new TreeSet<>();
             for (CallRef r : e.callees) {
-                if (r.fqn.equals(e.fqn) || !NodeFactory.acceptByFilter(r.fqn, cfg)) continue;
+                if (r.fqn.equals(e.fqn)) continue;
                 if (isSourceMethod(index.getMethod(r.fqn))) out.add(r.fqn);
             }
             return new ArrayList<>(out);

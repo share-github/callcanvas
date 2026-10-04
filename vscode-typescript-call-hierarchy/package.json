@@ -2,7 +2,7 @@
   "name": "typescript-call-hierarchy",
   "displayName": "TypeScript Call Hierarchy Analyzer",
   "description": "Analyze and visualize TypeScript/TSX function call hierarchies",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "publisher": "share-github",
   "license": "MIT",
   "author": "share-github",
@@ -38,11 +38,6 @@
     "configuration": {
       "title": "TS Call Hierarchy",
       "properties": {
-        "tsCallHierarchy.depth": {
-          "type": "number",
-          "default": 5,
-          "description": "Maximum depth of call hierarchy analysis"
-        },
         "tsCallHierarchy.nestedLocalWindows": {
           "type": "boolean",
           "default": true,

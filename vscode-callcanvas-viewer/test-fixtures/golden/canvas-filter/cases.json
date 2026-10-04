@@ -1,0 +1,385 @@
+[
+  {
+    "label": "getter/setter: フィールドを返すだけ・代入するだけ（注釈の括弧・コメントは無視）。計算する getter は対象外。JS も同じ",
+    "input": {
+      "filters": {
+        "accessors": true
+      },
+      "windows": [
+        {
+          "id": "root",
+          "displayName": "Svc # run",
+          "filePath": "src/main/java/com/ex/service/Svc.java",
+          "startLine": 1,
+          "code": "public void run() {\n    dto.getName();\n    dto.setName(x);\n    dto.isActive();\n    dto.getTotal();\n    cfg.getMode();\n    helper();\n}"
+        },
+        {
+          "id": "g",
+          "displayName": "UserDto # getName",
+          "filePath": "src/main/java/com/ex/dto/UserDto.java",
+          "startLine": 1,
+          "code": "public String getName() {\n    return name;\n}"
+        },
+        {
+          "id": "s",
+          "displayName": "UserDto # setName",
+          "filePath": "src/main/java/com/ex/dto/UserDto.java",
+          "startLine": 1,
+          "code": "@JsonProperty(\"name\")\npublic void setName(String name) {\n    this.name = name; // keep\n}"
+        },
+        {
+          "id": "i",
+          "displayName": "UserDto # isActive",
+          "filePath": "src/main/java/com/ex/dto/UserDto.java",
+          "startLine": 1,
+          "code": "/** active? */\npublic boolean isActive() { return this.active; }"
+        },
+        {
+          "id": "t",
+          "displayName": "UserDto # getTotal",
+          "filePath": "src/main/java/com/ex/dto/UserDto.java",
+          "startLine": 1,
+          "code": "public int getTotal() {\n    return price * qty;\n}"
+        },
+        {
+          "id": "a",
+          "displayName": "Cfg # getMode",
+          "filePath": "src/main/java/com/ex/config/Cfg.java",
+          "startLine": 1,
+          "code": "@SuppressWarnings({\"unchecked\"})\npublic Mode getMode() {\n    return mode;\n}"
+        },
+        {
+          "id": "h",
+          "displayName": "Svc # helper",
+          "filePath": "src/main/java/com/ex/service/Svc.java",
+          "startLine": 1,
+          "code": "void helper() { }"
+        },
+        {
+          "id": "js",
+          "displayName": "app.js # getCount",
+          "filePath": "web/app.js",
+          "startLine": 1,
+          "code": "function getCount() {\n  return count;\n}"
+        }
+      ],
+      "connections": [
+        {
+          "from": "root",
+          "to": "g"
+        },
+        {
+          "from": "root",
+          "to": "s"
+        },
+        {
+          "from": "root",
+          "to": "i"
+        },
+        {
+          "from": "root",
+          "to": "t"
+        },
+        {
+          "from": "root",
+          "to": "a"
+        },
+        {
+          "from": "root",
+          "to": "h"
+        }
+      ]
+    },
+    "expected": {
+      "hidden": [
+        "a",
+        "g",
+        "i",
+        "js",
+        "s"
+      ],
+      "matched": [
+        "a",
+        "g",
+        "i",
+        "js",
+        "s"
+      ],
+      "counts": {
+        "accessors": 5,
+        "classes": {},
+        "packages": {}
+      }
+    }
+  },
+  {
+    "label": "クラス: 一致したウィンドウと、そこからしか届かない呼び出し先を隠す（他からも呼ばれていれば残す）",
+    "input": {
+      "filters": {
+        "classes": [
+          "src/main/java/com/ex/dto/OrderDto.java"
+        ]
+      },
+      "windows": [
+        {
+          "id": "r",
+          "displayName": "Svc # run",
+          "filePath": "src/main/java/com/ex/service/Svc.java",
+          "startLine": 1,
+          "code": "void run() {}"
+        },
+        {
+          "id": "d",
+          "displayName": "OrderDto # toEntity",
+          "filePath": "src/main/java/com/ex/dto/OrderDto.java",
+          "startLine": 1,
+          "code": "Order toEntity() {}"
+        },
+        {
+          "id": "x",
+          "displayName": "Mapper # map",
+          "filePath": "src/main/java/com/ex/service/Mapper.java",
+          "startLine": 1,
+          "code": "void map() {}"
+        },
+        {
+          "id": "z",
+          "displayName": "Mapper # deep",
+          "filePath": "src/main/java/com/ex/service/Mapper.java",
+          "startLine": 1,
+          "code": "void deep() {}"
+        },
+        {
+          "id": "y",
+          "displayName": "Repo # save",
+          "filePath": "src/main/java/com/ex/service/Repo.java",
+          "startLine": 1,
+          "code": "void save() {}"
+        }
+      ],
+      "connections": [
+        {
+          "from": "r",
+          "to": "d"
+        },
+        {
+          "from": "d",
+          "to": "x"
+        },
+        {
+          "from": "x",
+          "to": "z"
+        },
+        {
+          "from": "d",
+          "to": "y"
+        },
+        {
+          "from": "r",
+          "to": "y"
+        }
+      ]
+    },
+    "expected": {
+      "hidden": [
+        "d",
+        "x",
+        "z"
+      ],
+      "matched": [
+        "d"
+      ],
+      "counts": {
+        "accessors": 0,
+        "classes": {
+          "src/main/java/com/ex/dto/OrderDto.java": 1
+        },
+        "packages": {}
+      }
+    }
+  },
+  {
+    "label": "パッケージ: ディレクトリが一致するウィンドウ（サブパッケージは含まない）",
+    "input": {
+      "filters": {
+        "packages": [
+          "src/main/java/com/ex/dto"
+        ]
+      },
+      "windows": [
+        {
+          "id": "r",
+          "displayName": "Svc # run",
+          "filePath": "src/main/java/com/ex/service/Svc.java",
+          "startLine": 1,
+          "code": "void run() {}"
+        },
+        {
+          "id": "d1",
+          "displayName": "A # a",
+          "filePath": "src/main/java/com/ex/dto/A.java",
+          "startLine": 1,
+          "code": "void a() {}"
+        },
+        {
+          "id": "d2",
+          "displayName": "B # b",
+          "filePath": "src/main/java/com/ex/dto/B.java",
+          "startLine": 1,
+          "code": "void b() {}"
+        },
+        {
+          "id": "sub",
+          "displayName": "C # c",
+          "filePath": "src/main/java/com/ex/dto/sub/C.java",
+          "startLine": 1,
+          "code": "void c() {}"
+        },
+        {
+          "id": "o",
+          "displayName": "Util # o",
+          "filePath": "src/main/java/com/ex/util/Util.java",
+          "startLine": 1,
+          "code": "void o() {}"
+        }
+      ],
+      "connections": [
+        {
+          "from": "r",
+          "to": "d1"
+        },
+        {
+          "from": "r",
+          "to": "d2"
+        },
+        {
+          "from": "d2",
+          "to": "o"
+        },
+        {
+          "from": "r",
+          "to": "o"
+        },
+        {
+          "from": "r",
+          "to": "sub"
+        }
+      ]
+    },
+    "expected": {
+      "hidden": [
+        "d1",
+        "d2"
+      ],
+      "matched": [
+        "d1",
+        "d2"
+      ],
+      "counts": {
+        "accessors": 0,
+        "classes": {},
+        "packages": {
+          "src/main/java/com/ex/dto": 2
+        }
+      }
+    }
+  },
+  {
+    "label": "ルートの無い循環は一致したときだけ隠す。一致したルートの先は隠す",
+    "input": {
+      "filters": {
+        "classes": [
+          "src/M.java",
+          "src/P.java"
+        ]
+      },
+      "windows": [
+        {
+          "id": "p",
+          "displayName": "P # p",
+          "filePath": "src/P.java",
+          "startLine": 1,
+          "code": "void p() {}"
+        },
+        {
+          "id": "q",
+          "displayName": "Q # q",
+          "filePath": "src/Q.java",
+          "startLine": 1,
+          "code": "void q() {}"
+        },
+        {
+          "id": "m",
+          "displayName": "M # m",
+          "filePath": "src/M.java",
+          "startLine": 1,
+          "code": "void m() {}"
+        },
+        {
+          "id": "n",
+          "displayName": "N # n",
+          "filePath": "src/N.java",
+          "startLine": 1,
+          "code": "void n() {}"
+        }
+      ],
+      "connections": [
+        {
+          "from": "p",
+          "to": "q"
+        },
+        {
+          "from": "q",
+          "to": "p"
+        },
+        {
+          "from": "m",
+          "to": "n"
+        }
+      ]
+    },
+    "expected": {
+      "hidden": [
+        "m",
+        "n",
+        "p"
+      ],
+      "matched": [
+        "m",
+        "p"
+      ],
+      "counts": {
+        "accessors": 0,
+        "classes": {
+          "src/M.java": 1,
+          "src/P.java": 1
+        },
+        "packages": {}
+      }
+    }
+  },
+  {
+    "label": "フィルタ無しは何も隠さない（getter があっても）",
+    "input": {
+      "windows": [
+        {
+          "id": "g",
+          "displayName": "UserDto # getName",
+          "filePath": "src/main/java/com/ex/dto/UserDto.java",
+          "startLine": 1,
+          "code": "public String getName() {\n    return name;\n}"
+        }
+      ],
+      "connections": []
+    },
+    "expected": {
+      "hidden": [],
+      "matched": [],
+      "counts": {
+        "accessors": 0,
+        "classes": {},
+        "packages": {}
+      }
+    }
+  }
+]

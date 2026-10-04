@@ -365,6 +365,12 @@ body {
     border-radius: 4px;
 }
 
+.jump-popup-separator {
+    height: 1px;
+    background: #454545;
+    margin: 4px 0;
+}
+
 /* Line context menu */
 .line-context-menu {
     background-color: #252526;
@@ -864,6 +870,13 @@ body {
 .toolbar-dropdown-button:hover {
     background: #3e3e42;
     border-color: #569cd6;
+}
+
+/* Canvas filter hiding windows: the count on the button stays noticeable */
+.toolbar-dropdown-button.active {
+    background: #5a4a1a;
+    border-color: #d7ba7d;
+    color: #f0e0b0;
 }
 
 .toolbar-dropdown-button::after {

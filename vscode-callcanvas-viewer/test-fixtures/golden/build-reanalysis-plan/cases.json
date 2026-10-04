@@ -1,6 +1,6 @@
 [
   {
-    "label": "recorded analysis is replayed verbatim",
+    "label": "recorded analysis is replayed (outgoing depth becomes unlimited)",
     "input": {
       "currentJson": {
         "metadata": {
@@ -35,9 +35,6 @@
             "to": "w2"
           }
         ]
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": {
@@ -52,7 +49,7 @@
       "rootClass": null,
       "rootFilePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
       "direction": "outgoing",
-      "depth": 8,
+      "depth": -1,
       "declLine": 121,
       "source": "metadata"
     }
@@ -83,9 +80,6 @@
             "to": "w2"
           }
         ]
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": {
@@ -100,13 +94,13 @@
       "rootClass": null,
       "rootFilePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
       "direction": "outgoing",
-      "depth": 5,
+      "depth": -1,
       "declLine": 121,
       "source": "inferred"
     }
   },
   {
-    "label": "legacy canvas deeper than config keeps the observed depth",
+    "label": "legacy canvas: outgoing re-analysis has no depth limit",
     "input": {
       "currentJson": {
         "windows": [
@@ -186,9 +180,6 @@
             "to": "g"
           }
         ]
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": {
@@ -203,7 +194,7 @@
       "rootClass": null,
       "rootFilePath": "src/main/java/A.java",
       "direction": "outgoing",
-      "depth": 6,
+      "depth": -1,
       "declLine": 1,
       "source": "inferred"
     }
@@ -238,9 +229,6 @@
           }
         ],
         "connections": []
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": {
@@ -255,7 +243,7 @@
       "rootClass": "com.example.app.controller.OrderController",
       "rootFilePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
       "direction": "outgoing",
-      "depth": 5,
+      "depth": -1,
       "declLine": 121,
       "source": "metadata"
     }
@@ -294,9 +282,6 @@
             "to": "w2"
           }
         ]
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": {
@@ -312,6 +297,59 @@
       "rootFilePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
       "direction": "incoming",
       "depth": -1,
+      "declLine": 121,
+      "source": "metadata"
+    }
+  },
+  {
+    "label": "incoming keeps the recorded depth 1 (direct callers)",
+    "input": {
+      "currentJson": {
+        "metadata": {
+          "analysis": {
+            "language": "java",
+            "root": "com.example.A#m()",
+            "direction": "incoming",
+            "depth": 1
+          }
+        },
+        "windows": [
+          {
+            "id": "w1",
+            "displayName": "OrderController # submitOrderFromApi",
+            "filePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
+            "startLine": 116,
+            "code": "    /**\n     * Entry point for order creation from external systems.\n     * Delegates to handleNewOrder for actual processing.\n     * @param productName name\n     */\n    public Order submitOrderFromApi(String productName) {\n        return handleNewOrder(productName);\n    }"
+          },
+          {
+            "id": "w2",
+            "displayName": "OrderController # handleNewOrder",
+            "filePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
+            "startLine": 31,
+            "code": "    public Order handleNewOrder(String p) {\n    }"
+          }
+        ],
+        "connections": [
+          {
+            "from": "w1",
+            "to": "w2"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "rootWindow": {
+        "id": "w1",
+        "displayName": "OrderController # submitOrderFromApi",
+        "filePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
+        "startLine": 116,
+        "code": "    /**\n     * Entry point for order creation from external systems.\n     * Delegates to handleNewOrder for actual processing.\n     * @param productName name\n     */\n    public Order submitOrderFromApi(String productName) {\n        return handleNewOrder(productName);\n    }"
+      },
+      "methodSignature": "com.example.A#m()",
+      "rootClass": null,
+      "rootFilePath": "module-app/src/main/java/com/example/app/controller/OrderController.java",
+      "direction": "incoming",
+      "depth": 1,
       "declLine": 121,
       "source": "metadata"
     }
@@ -353,9 +391,6 @@
             "to": "w1"
           }
         ]
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": {
@@ -370,7 +405,7 @@
       "rootClass": null,
       "rootFilePath": "src/main/java/Api.java",
       "direction": "outgoing",
-      "depth": 5,
+      "depth": -1,
       "declLine": 10,
       "source": "inferred"
     }
@@ -381,9 +416,6 @@
       "currentJson": {
         "windows": [],
         "connections": []
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": null
@@ -412,9 +444,6 @@
           }
         ],
         "connections": []
-      },
-      "defaults": {
-        "depth": 5
       }
     },
     "expected": null

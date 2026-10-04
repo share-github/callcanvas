@@ -292,7 +292,7 @@ local WORKBENCH_ARG = 'workbench'
 
 -- The argument that starts a live change set (`:CallCanvasChangeSet live`): the working
 -- tree as it is now is the base, and the canvas follows what changes from here on (the
--- Claude Code hook installed by :CallCanvasInstallHook tells the host).
+-- Claude Code hook installed by :CallCanvasInstall / :CallCanvasInstallHook tells the host).
 local LIVE_ARG = 'live'
 
 --- Lines of a git command's stdout, or nil when it failed.
@@ -400,7 +400,7 @@ local function run_change_set(target, anchor)
         -- Without the hook nothing tells the host that the working tree changed.
         vim.schedule(function()
           notify('Claude Code の hook が未設定のため、ライブは AI の変更を追従しません。'
-            .. ':CallCanvasInstallHook を 1 回実行し、Claude Code を起動し直してください', vim.log.levels.WARN)
+            .. ':CallCanvasInstall を 1 回実行し、Claude Code を起動し直してください', vim.log.levels.WARN)
         end)
       end
       return change_set_headline(target, payload)
@@ -591,17 +591,17 @@ function M.build_index(opts)
   end)
 end
 
---- Write the `callcanvas-comment` Claude Code skill (skill/callcanvas-comment/SKILL.md.tmpl with this
---- machine's CLI command filled in) so Claude Code in any repository can comment on canvases.
+--- The Claude Code skills :CallCanvasInstallSkill writes (skill/<name>/SKILL.md.tmpl).
+--- The templates are not `.md` because build-public.sh drops `*.md`.
+local SKILLS = { 'callcanvas-comment', 'callcanvas-index' }
+
+--- Write the Claude Code skills (`callcanvas-comment`: comment on canvases, `callcanvas-index`: build /
+--- update the Java call index) from skill/<name>/SKILL.md.tmpl with this machine's CLI command filled
+--- in, so Claude Code in any repository can use them.
 --- Pure Lua file I/O: no shell, works the same in a container, on macOS and on Windows.
 --- `skills_dir` defaults to $CLAUDE_CONFIG_DIR/skills or ~/.claude/skills.
+--- Returns the written SKILL.md paths (nil when one could not be written).
 function M.install_skill(skills_dir)
-  local template = plugin_root() .. '/skill/callcanvas-comment/SKILL.md.tmpl'
-  local ok, lines = pcall(vim.fn.readfile, template)
-  if not ok or #lines == 0 then
-    notify('skill template not found: ' .. template, vim.log.levels.ERROR)
-    return nil
-  end
   if not skills_dir or skills_dir == '' then
     local config_dir = vim.env.CLAUDE_CONFIG_DIR
     if not config_dir or config_dir == '' then
@@ -613,23 +613,34 @@ function M.install_skill(skills_dir)
   local node = vim.fn.exepath(M.config.node)
   node = (node ~= '' and slash(node)) or M.config.node
   local command = string.format('"%s" "%s"', node, slash(cli_path()))
-  for i, line in ipairs(lines) do
-    lines[i] = line:gsub('{{CALLCANVAS}}', function() return command end)
+  local written = {}
+  for _, name in ipairs(SKILLS) do
+    local template = plugin_root() .. '/skill/' .. name .. '/SKILL.md.tmpl'
+    local ok, lines = pcall(vim.fn.readfile, template)
+    if not ok or #lines == 0 then
+      notify('skill template not found: ' .. template, vim.log.levels.ERROR)
+      return nil
+    end
+    for i, line in ipairs(lines) do
+      lines[i] = line:gsub('{{CALLCANVAS}}', function() return command end)
+    end
+    local dir = vim.fn.fnamemodify(skills_dir, ':p'):gsub('[/\\]$', '') .. '/' .. name
+    vim.fn.mkdir(dir, 'p')
+    local target = dir .. '/SKILL.md'
+    if vim.fn.writefile(lines, target) ~= 0 then
+      notify('could not write ' .. target, vim.log.levels.ERROR)
+      return nil
+    end
+    table.insert(written, target)
   end
-  local dir = vim.fn.fnamemodify(skills_dir, ':p'):gsub('[/\\]$', '') .. '/callcanvas-comment'
-  vim.fn.mkdir(dir, 'p')
-  local target = dir .. '/SKILL.md'
-  if vim.fn.writefile(lines, target) ~= 0 then
-    notify('could not write ' .. target, vim.log.levels.ERROR)
-    return nil
-  end
-  notify('Claude Code skill installed: ' .. target)
-  return target
+  notify('Claude Code skills installed: ' .. table.concat(written, ', '))
+  return written
 end
 
---- Add the Claude Code hooks that keep live change sets following the AI
---- (`callcanvas install-hook`: `callcanvas notify` after every tool call and when a turn
---- ends, in ~/.claude/settings.json). With `remove`, take them out again.
+--- Add the Claude Code hooks that keep CallCanvas following the AI (`callcanvas install-hook`:
+--- `callcanvas notify` after every tool call and when a turn ends, for live change sets, and
+--- `callcanvas index-hook` when a turn ends, for the Java call index; in ~/.claude/settings.json).
+--- With `remove`, take them out again.
 function M.install_hook(remove)
   local args = { M.config.node, cli_path(), 'install-hook' }
   if remove then
@@ -642,6 +653,47 @@ function M.install_hook(remove)
   end
   notify((result.stdout or ''):gsub('%s+$', ''))
   return true
+end
+
+--- Remove the Claude Code skills :CallCanvasInstallSkill wrote (the SKILL.md files and, when then empty,
+--- their directories). Returns the removed paths.
+function M.remove_skill(skills_dir)
+  if not skills_dir or skills_dir == '' then
+    local config_dir = vim.env.CLAUDE_CONFIG_DIR
+    if not config_dir or config_dir == '' then
+      config_dir = vim.fn.expand('~') .. '/.claude'
+    end
+    skills_dir = config_dir .. '/skills'
+  end
+  local removed = {}
+  for _, name in ipairs(SKILLS) do
+    local dir = vim.fn.fnamemodify(skills_dir, ':p'):gsub('[/\\]$', '') .. '/' .. name
+    local target = dir .. '/SKILL.md'
+    if vim.fn.filereadable(target) == 1 and vim.fn.delete(target) == 0 then
+      table.insert(removed, target)
+      vim.fn.delete(dir, 'd') -- only when empty
+    end
+  end
+  notify(#removed > 0 and ('Claude Code skills removed: ' .. table.concat(removed, ', '))
+    or ('no CallCanvas skill in ' .. skills_dir))
+  return removed
+end
+
+--- Everything Claude Code needs to work with CallCanvas, in one go: the hooks (live change sets,
+--- call index updates; ~/.claude/settings.json) and the skills (canvas comments, call index build;
+--- ~/.claude/skills). With `remove`, take both out again. `skills_dir` as in install_skill.
+function M.install(remove, skills_dir)
+  if remove then
+    local hook_ok = M.install_hook(true)
+    M.remove_skill(skills_dir)
+    return hook_ok
+  end
+  local hook_ok = M.install_hook(false)
+  local skills = M.install_skill(skills_dir)
+  if hook_ok and skills then
+    notify('CallCanvas の Claude Code 連携を入れました（hook と skill）。起動中の Claude Code は起動し直してください')
+  end
+  return hook_ok and skills ~= nil
 end
 
 --- Print host status.
@@ -1013,15 +1065,23 @@ function M.setup(opts)
     desc = 'CallCanvas: one canvas for the changes of a commit or the workbench (no argument: pick from a list)',
   })
 
+  vim.api.nvim_create_user_command('CallCanvasInstall', function(cmd)
+    M.install(cmd.bang, cmd.args)
+  end, {
+    bang = true,
+    nargs = '?',
+    complete = 'dir',
+    desc = 'CallCanvas: install the Claude Code hooks and skills (live change sets, call index, canvas comments; ! removes them)',
+  })
   vim.api.nvim_create_user_command('CallCanvasInstallHook', function(cmd)
     M.install_hook(cmd.bang)
-  end, { bang = true, desc = 'CallCanvas: add the Claude Code hooks for live change sets (! removes them)' })
+  end, { bang = true, desc = 'CallCanvas: add the Claude Code hooks for live change sets and the call index (! removes them)' })
   vim.api.nvim_create_user_command('CallCanvasInstallSkill', function(cmd)
     M.install_skill(cmd.args)
   end, {
     nargs = '?',
     complete = 'dir',
-    desc = 'CallCanvas: install the Claude Code skill that lets an AI comment on canvases (default: ~/.claude/skills)',
+    desc = 'CallCanvas: install the Claude Code skills that let an AI comment on canvases and build / update the call index (default: ~/.claude/skills)',
   })
 
   vim.api.nvim_create_user_command('CallCanvasStatus', function()

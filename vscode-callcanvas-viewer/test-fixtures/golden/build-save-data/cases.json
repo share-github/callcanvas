@@ -450,5 +450,155 @@
       ],
       "connections": []
     }
+  },
+  {
+    "label": "キャンバスのフィルタ: filters は正規化して保存、windows の filtered（派生）は保存しない",
+    "input": {
+      "autoLayout": false,
+      "windows": [
+        {
+          "id": "w1",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "position": {
+            "top": 40,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false,
+          "code": [
+            {
+              "line": 10,
+              "content": "    if (x) {",
+              "highlight": false,
+              "hasWarning": false,
+              "isComment": false
+            },
+            {
+              "line": 11,
+              "content": "    }",
+              "highlight": false,
+              "hasWarning": false,
+              "isComment": false
+            }
+          ],
+          "filtered": true
+        }
+      ],
+      "connections": [],
+      "filters": {
+        "packages": [
+          "b",
+          "a",
+          "a"
+        ],
+        "accessors": true,
+        "classes": []
+      }
+    },
+    "expected": {
+      "autoLayout": false,
+      "windows": [
+        {
+          "highlightLines": [],
+          "code": "    if (x) {\n    }",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "id": "w1",
+          "position": {
+            "top": 40,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false
+        }
+      ],
+      "connections": [],
+      "filters": {
+        "accessors": true,
+        "classes": [],
+        "packages": [
+          "a",
+          "b"
+        ]
+      }
+    }
+  },
+  {
+    "label": "キャンバスのフィルタ: 何も隠さない filters は保存しない",
+    "input": {
+      "autoLayout": false,
+      "windows": [
+        {
+          "id": "w1",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "position": {
+            "top": 40,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false,
+          "code": [
+            {
+              "line": 10,
+              "content": "    if (x) {",
+              "highlight": false,
+              "hasWarning": false,
+              "isComment": false
+            },
+            {
+              "line": 11,
+              "content": "    }",
+              "highlight": false,
+              "hasWarning": false,
+              "isComment": false
+            }
+          ],
+          "filtered": true
+        }
+      ],
+      "connections": [],
+      "filters": {
+        "accessors": false,
+        "classes": [],
+        "packages": []
+      }
+    },
+    "expected": {
+      "autoLayout": false,
+      "windows": [
+        {
+          "highlightLines": [],
+          "code": "    if (x) {\n    }",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "id": "w1",
+          "position": {
+            "top": 40,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false
+        }
+      ],
+      "connections": []
+    }
   }
 ]

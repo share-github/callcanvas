@@ -398,19 +398,17 @@ export function collectIncludeEdges(
 }
 
 /**
- * Find all template files under searchRoot that have the given template extensions.
- * Respects a maximum search depth.
+ * Find all template files under searchRoot that have the given template extensions (all levels).
+ * Symbolic links are not followed (Dirent.isDirectory() is false for them), so this always ends.
  */
 export function findAllTemplateFiles(
-    searchRoot: string,
-    maxDepth: number = 10
+    searchRoot: string
 ): string[] {
     const files: string[] = [];
     const extSet = new Set(TEMPLATE_EXTENSIONS);
     const excludeDirs = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'target/classes']);
 
-    function walk(dir: string, depth: number): void {
-        if (depth > maxDepth) { return; }
+    function walk(dir: string): void {
         let entries: fs.Dirent[];
         try {
             entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -420,7 +418,7 @@ export function findAllTemplateFiles(
         for (const entry of entries) {
             if (entry.isDirectory()) {
                 if (!excludeDirs.has(entry.name)) {
-                    walk(path.join(dir, entry.name), depth + 1);
+                    walk(path.join(dir, entry.name));
                 }
             } else if (entry.isFile()) {
                 if (extSet.has(path.extname(entry.name).toLowerCase())) {
@@ -430,6 +428,6 @@ export function findAllTemplateFiles(
         }
     }
 
-    walk(searchRoot, 0);
+    walk(searchRoot);
     return files;
 }

@@ -162,10 +162,12 @@ function isCallCanvasCacheValid(jsonPath: string, projectRoot: string): boolean 
     }
 }
 
+/** Analysis depth with no limit (callees until they run out / callers up to the roots) */
+const UNLIMITED_DEPTH = -1;
+
 /** Build AnalyzerOptions from workspace configuration for class-level analysis. */
 function buildClassAnalyzerOptions(depth: number): {
     depth: number;
-    excludePatterns: string;
     javaPath: string;
     languageLevel: string;
     debug: boolean;
@@ -177,7 +179,6 @@ function buildClassAnalyzerOptions(depth: number): {
     const callcanvasConfig = vscode.workspace.getConfiguration('callcanvas');
     return {
         depth,
-        excludePatterns: config.get<string>('excludePatterns', ''),
         javaPath: config.get<string>('javaPath', ''),
         languageLevel: config.get<string>('languageLevel', 'JAVA_21'),
         debug: config.get<boolean>('debug', false),
@@ -311,7 +312,7 @@ function findJavaProjectsInWorkspace(): { name: string; path: string }[] {
 }
 
 /** Index generation the bundled analyzer writes (CallIndex.CURRENT_VERSION in app/). Bump both together. */
-const CALL_INDEX_VERSION = '1.5';
+const CALL_INDEX_VERSION = '1.6';
 
 /**
  * Check if a usable call index exists for a project.
@@ -439,8 +440,7 @@ export function activate(context: vscode.ExtensionContext) {
                         // 2. Get configuration (resource-scoped so folder .vscode/settings.json is used)
                         const config = vscode.workspace.getConfiguration('javaCallHierarchy', editor.document.uri);
                         const options = {
-                            depth: config.get<number>('depth', 5),
-                            excludePatterns: config.get<string>('excludePatterns', ''),
+                            depth: UNLIMITED_DEPTH,
                             javaPath: config.get<string>('javaPath', ''),
                             languageLevel: config.get<string>('languageLevel', 'JAVA_21'),
                             debug: config.get<boolean>('debug', false),
@@ -467,7 +467,7 @@ export function activate(context: vscode.ExtensionContext) {
 
                         // 4. Render and display result
                         progress.report({ message: 'Rendering result...' });
-                        const markdown = renderAsMarkdown(result.data, methodSignature, options.depth);
+                        const markdown = renderAsMarkdown(result.data, methodSignature);
                         
                         // Create a new untitled document with markdown content
                         const doc = await vscode.workspace.openTextDocument({
@@ -745,8 +745,8 @@ export function activate(context: vscode.ExtensionContext) {
         });
     }
 
-    // Common function for exporting CallCanvas JSON with specified depth
-    async function exportCallCanvasWithDepth(depth: number): Promise<string | undefined> {
+    // Common function for exporting CallCanvas JSON (no depth limit)
+    async function exportCallCanvasJson(): Promise<string | undefined> {
             const editor = vscode.window.activeTextEditor;
             if (!editor) {
                 vscode.window.showErrorMessage('No active editor');
@@ -762,7 +762,7 @@ export function activate(context: vscode.ExtensionContext) {
                 return await vscode.window.withProgress(
                     {
                         location: vscode.ProgressLocation.Notification,
-                    title: `Exporting call hierarchy (depth=${depth})...`,
+                    title: 'Exporting call hierarchy...',
                         cancellable: false
                     },
                     async (progress) => {
@@ -831,8 +831,7 @@ export function activate(context: vscode.ExtensionContext) {
                         const config = vscode.workspace.getConfiguration('javaCallHierarchy', editor.document.uri);
                         const callcanvasConfig = vscode.workspace.getConfiguration('callcanvas', editor.document.uri);
                         const options = {
-                        depth: depth,
-                            excludePatterns: config.get<string>('excludePatterns', ''),
+                        depth: UNLIMITED_DEPTH,
                             javaPath: config.get<string>('javaPath', ''),
                             languageLevel: config.get<string>('languageLevel', 'JAVA_21'),
                             debug: config.get<boolean>('debug', false),
@@ -847,9 +846,8 @@ export function activate(context: vscode.ExtensionContext) {
                         outputChannel.appendLine('[Export CallCanvas]   File: ' + currentFilePath);
                         outputChannel.appendLine('[Export CallCanvas]   Method: ' + methodSignature);
                         outputChannel.appendLine('[Export CallCanvas]   Project root: ' + finalProjectRoot);
-                        outputChannel.appendLine('[Export CallCanvas]   Depth: ' + depth);
                         
-                    progress.report({ message: `Analyzing ${methodSignature} (depth=${depth})...` });
+                    progress.report({ message: `Analyzing ${methodSignature}...` });
                         const result = await analyzeCallHierarchy(
                             context.extensionPath,
                             editor.document.uri,
@@ -902,13 +900,11 @@ export function activate(context: vscode.ExtensionContext) {
             }
         }
 
-    // Command: Export as CallCanvas JSON (uses config depth - for backward compatibility)
+    // Command: Export as CallCanvas JSON (no depth limit)
     const exportCallCanvasCommand = vscode.commands.registerCommand(
         'javaCallHierarchy.exportCallCanvas',
         async () => {
-            const config = vscode.workspace.getConfiguration('javaCallHierarchy');
-            const depth = config.get<number>('depth', 5);
-            const jsonPath = await exportCallCanvasWithDepth(depth);
+            const jsonPath = await exportCallCanvasJson();
             
             // If export succeeded, open the JSON file in the editor
             if (jsonPath) {
@@ -960,25 +956,16 @@ export function activate(context: vscode.ExtensionContext) {
                 vscode.window.showErrorMessage('Place the cursor on the class declaration line (the line containing "class", "interface", or "enum" and the type name).');
                 return;
             }
-            const depthChoice = await vscode.window.showQuickPick(
-                [
-                    { label: 'Depth 1', depth: 1 },
-                    { label: 'Depth 3', depth: 3 },
-                    { label: 'Depth 5', depth: 5 }
-                ],
-                { placeHolder: 'Select analysis depth (each root is analyzed to this depth)' }
-            );
-            const depth = depthChoice?.depth ?? vscode.workspace.getConfiguration('javaCallHierarchy').get<number>('depth', 5);
             try {
                 const jsonPath = await vscode.window.withProgress(
                     {
                         location: vscode.ProgressLocation.Notification,
-                        title: `Exporting call hierarchy (class, depth=${depth})...`,
+                        title: 'Exporting call hierarchy (class)...',
                         cancellable: false
                     },
                     async (progress) => {
-                        const options = buildClassAnalyzerOptions(depth);
-                        progress.report({ message: `Analyzing class ${classFqn} (depth=${depth})...` });
+                        const options = buildClassAnalyzerOptions(UNLIMITED_DEPTH);
+                        progress.report({ message: `Analyzing class ${classFqn}...` });
                         const result = await analyzeCallHierarchyForClass(
                             context.extensionPath,
                             editor.document.uri,
@@ -1031,7 +1018,7 @@ export function activate(context: vscode.ExtensionContext) {
             const currentFilePath = editor.document.uri.fsPath;
             const lineNumber = editor.selection.active.line + 1;
 
-            // Same project root logic as exportCallCanvasWithDepth
+            // Same project root logic as exportCallCanvasJson
             let projectRoot = path.dirname(currentFilePath);
             while (projectRoot && projectRoot !== path.dirname(projectRoot)) {
                 const hasPom = fs.existsSync(path.join(projectRoot, 'pom.xml'));
@@ -1094,9 +1081,7 @@ export function activate(context: vscode.ExtensionContext) {
                                 cancellable: false
                             },
                             async (progress) => {
-                                const options = buildClassAnalyzerOptions(
-                                    vscode.workspace.getConfiguration('javaCallHierarchy').get<number>('depth', 5)
-                                );
+                                const options = buildClassAnalyzerOptions(UNLIMITED_DEPTH);
                                 progress.report({ message: `Analyzing class ${classFqn}...` });
                                 const result = await analyzeCallHierarchyForClass(
                                     context.extensionPath,
@@ -1155,9 +1140,7 @@ export function activate(context: vscode.ExtensionContext) {
                     outputChannel.appendLine(`[OpenViewer] Stale method cache detected, re-analyzing...`);
                 }
             }
-            const config = vscode.workspace.getConfiguration('javaCallHierarchy');
-            const depth = config.get<number>('depth', 5);
-            const jsonPath = await exportCallCanvasWithDepth(depth);
+            const jsonPath = await exportCallCanvasJson();
             if (jsonPath) {
                 await vscode.commands.executeCommand('callcanvas.openViewerWithFile', vscode.Uri.file(jsonPath));
             }
@@ -1253,8 +1236,7 @@ export function activate(context: vscode.ExtensionContext) {
         }): Promise<{ success: boolean; data?: any; error?: string }> => {
             try {
                 const config = vscode.workspace.getConfiguration('javaCallHierarchy');
-                const analysisDepth =
-                    params.depth ?? config.get<number>('depth', 5);
+                const analysisDepth = params.depth ?? UNLIMITED_DEPTH;
                 if (!params.methodSignature && !params.rootClass) {
                     return { success: false, error: 'methodSignature or rootClass is required' };
                 }
@@ -1263,7 +1245,6 @@ export function activate(context: vscode.ExtensionContext) {
                 const callcanvasConfig = vscode.workspace.getConfiguration('callcanvas');
                 const options = {
                     depth: analysisDepth,
-                    excludePatterns: config.get<string>('excludePatterns', ''),
                     javaPath: config.get<string>('javaPath', ''),
                     languageLevel: config.get<string>('languageLevel', 'JAVA_21'),
                     debug: config.get<boolean>('debug', false),

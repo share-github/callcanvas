@@ -10,7 +10,6 @@ import java.nio.file.*;
 import java.util.*;
 
 import static tools.depquery.DiagnosticLogger.*;
-import static tools.depquery.NodeFactory.acceptByFilter;
 
 /**
  * CallIndex を構築するビルダー
@@ -107,9 +106,9 @@ class CallIndexBuilder {
         }
         ChaContext cha = new ChaContext(hierarchyCache, new DeclaredMethodResolver(index.methods.values()));
         for (FileResult r : results) {
-            for (Caller c : r.callers()) addCallees(c, cha, cfg);
+            for (Caller c : r.callers()) addCallees(c, cha);
         }
-        for (MethodEntry m : kept) reexpandOverrides(m, cha, cfg);
+        for (MethodEntry m : kept) reexpandOverrides(m, cha);
         cha.emitChaTimingSummary();
     }
 
@@ -118,14 +117,14 @@ class CallIndexBuilder {
      * 呼び出し元のファイルが変わっていなくても変わる（上位・中間への型や override の追加・削除）。
      * 仮想呼び出しの直後に override 群を並べる順序（{@link #addCallees}）を保つ。
      */
-    static void reexpandOverrides(MethodEntry entry, ChaContext cha, AnalyzerConfig cfg) {
+    static void reexpandOverrides(MethodEntry entry, ChaContext cha) {
         List<CallRef> out = new ArrayList<>(entry.callees.size());
         for (CallRef c : entry.callees) {
             if ("override".equals(c.type)) continue;
             out.add(c);
             if (!c.virtual) continue;
             for (String impl : cha.findOverrides(c.fqn)) {
-                if (!impl.equals(c.fqn) && acceptByFilter(impl, cfg)) {
+                if (!impl.equals(c.fqn)) {
                     out.add(new CallRef(impl, c.line, c.endLine, c.endCol, "override"));
                 }
             }
@@ -137,15 +136,14 @@ class CallIndexBuilder {
      * 呼び出し元 1 件の呼び出しを callees に詰め、仮想呼び出しは CHA で override 辺を展開する。
      * インデックス構築とインデックス無しの解析（{@link OnDemandIndexer}）で共通。
      */
-    static void addCallees(Caller c, ChaContext cha, AnalyzerConfig cfg) {
+    static void addCallees(Caller c, ChaContext cha) {
         MethodEntry entry = c.entry;
         for (RawCall call : c.calls) {
-            if (!acceptByFilter(call.callee(), cfg)) continue;
             // 【順序前提】呼び出し先の直後にその override 群を並べる（解析側が lastCallTargetFqn で辿る）
             entry.addCallee(call.callee(), call.line(), call.endLine(), call.endCol(), call.type(), call.virtual());
             if (call.virtual()) {
                 for (String impl : cha.findOverrides(call.callee())) {
-                    if (!impl.equals(call.callee()) && acceptByFilter(impl, cfg)) {
+                    if (!impl.equals(call.callee())) {
                         entry.addCallee(impl, call.line(), call.endLine(), call.endCol(), "override");
                     }
                 }

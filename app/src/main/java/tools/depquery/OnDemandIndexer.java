@@ -14,7 +14,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 import static tools.depquery.DiagnosticLogger.*;
-import static tools.depquery.NodeFactory.acceptByFilter;
 
 /**
  * インデックスが無い（またはルートがインデックスに無い）ときの解析用に、必要なファイルだけを
@@ -132,13 +131,12 @@ final class OnDemandIndexer {
     void expandOutgoing(List<String> roots, int depth) {
         Set<String> expanded = new HashSet<>();
         List<String> frontier = new ArrayList<>(roots);
-        for (int level = 0; level <= depth && !frontier.isEmpty(); level++) {
+        for (int level = 0; (depth < 0 || level <= depth) && !frontier.isEmpty(); level++) {
             Set<Path> need = new LinkedHashSet<>();
             for (String m : frontier) {
                 Caller c = callers.get(m);
                 if (c == null) continue;
                 for (RawCall call : c.calls) {
-                    if (!acceptByFilter(call.callee(), cfg)) continue;
                     need.add(locator.resolveMethodFile(call.callee()));
                     if (call.virtual()) addChaFiles(classOf(call.callee()), need);
                 }
@@ -150,7 +148,7 @@ final class OnDemandIndexer {
             for (String m : frontier) {
                 Caller c = callers.get(m);
                 if (c == null || !expanded.add(m)) continue;
-                CallIndexBuilder.addCallees(c, cha, cfg);
+                CallIndexBuilder.addCallees(c, cha);
                 for (CallRef ref : c.entry.callees) {
                     if (callers.containsKey(ref.fqn) && !expanded.contains(ref.fqn)) next.add(ref.fqn);
                 }
@@ -200,7 +198,7 @@ final class OnDemandIndexer {
         ChaContext cha = newCha();
         for (Caller c : callers.values()) {
             c.entry.callees.clear();
-            CallIndexBuilder.addCallees(c, cha, cfg);
+            CallIndexBuilder.addCallees(c, cha);
         }
         CallIndexBuilder.buildCallerReferences(index);
         info("[INFO] Analyzed " + analyzed.size() + " source files on demand (" + rounds + " JDT rounds)");

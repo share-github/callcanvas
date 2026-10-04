@@ -64,17 +64,15 @@ public class ChangeSetTest {
         return copy;
     }
 
-    private static List<String> analyzeArgs(Path ws, Path outDir, String... extra) {
-        List<String> args = new ArrayList<>(List.of("--changed-methods", input.toString(),
+    private static List<String> analyzeArgs(Path ws, Path outDir) {
+        return List.of("--changed-methods", input.toString(),
                 "--workspace", ws.toString(), "--src", ws.resolve("src/main/java").toString(),
-                "--out", outDir.toString()));
-        args.addAll(List.of(extra));
-        return args;
+                "--out", outDir.toString());
     }
 
-    private static JSONObject analyze(Path ws, String... extra) throws Exception {
+    private static JSONObject analyze(Path ws) throws Exception {
         Path outDir = Files.createTempDirectory("changeset-out-");
-        String log = run(analyzeArgs(ws, outDir, extra), 0);
+        String log = run(analyzeArgs(ws, outDir), 0);
         Path json = outDir.resolve("changeset-java.json");
         assertTrue(log.contains("[CHANGESET_FILE]" + json.toAbsolutePath()), log);
         return new JSONObject(Files.readString(json, StandardCharsets.UTF_8));
@@ -262,19 +260,6 @@ public class ChangeSetTest {
         solid(out, "AdminController # stats", "MetricsService # count");
     }
 
-    /** --exclude は既存の呼び出し元解析と同じく効く（除外したクラスは辿らず、合流点にもしない） */
-    @Test
-    void excludeFilterMatchesIncomingAnalysis() throws Exception {
-        String exclude = PKG + "admin.AdminLauncher";
-        Set<String> incoming = incomingDisplayNames(PKG + "admin.AuditService#log(java.lang.String)", "--exclude", exclude);
-        assertFalse(incoming.contains("AdminLauncher # main"), incoming.toString());
-        assertTrue(incoming.contains("AdminController # audit"), incoming.toString());
-        JSONObject excluded = analyze(project, "--exclude", exclude);
-        assertNotEquals(island(excluded, "AuditService # log"), island(excluded, "MetricsService # count"));
-        assertTrue(windowsOfFile(excluded, "admin/AdminLauncher.java").isEmpty());
-        assertTrue(windowsOfFile(excluded, "admin/AdminController.java").isEmpty());
-    }
-
     /** 2 経路で共有する中継（Dispatcher#dispatch）は via ウィンドウ 1 つ・区間 runJob → dispatch も 1 本 */
     @Test
     void sharedRelayIsOneViaWindow() {
@@ -296,12 +281,11 @@ public class ChangeSetTest {
     }
 
     /** 既存の呼び出し元解析（--direction incoming --depth -1 --format callcanvas）のウィンドウの displayName */
-    private static Set<String> incomingDisplayNames(String root, String... extra) throws Exception {
+    private static Set<String> incomingDisplayNames(String root) throws Exception {
         Path outDir = Files.createTempDirectory("changeset-incoming-");
         List<String> args = new ArrayList<>(List.of("--root", root, "--direction", "incoming", "--depth", "-1",
                 "--format", "callcanvas", "--workspace", project.toString(),
                 "--src", project.resolve("src/main/java").toString(), "--out", outDir.toString()));
-        args.addAll(List.of(extra));
         run(args, 0);
         Set<String> names = new TreeSet<>();
         try (Stream<Path> s = Files.list(outDir)) {

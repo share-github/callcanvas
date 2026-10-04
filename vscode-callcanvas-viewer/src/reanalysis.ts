@@ -7,11 +7,12 @@
  *   - windows[0] was not the graph entry (callers merged in, root window deleted)
  *   - the window's `startLine` pointed at the Javadoc/annotation block instead of
  *     the declaration, so signature resolution fell back to a regex guess
- *   - the original export used a different depth/direction than the current config
+ *   - the original export used a different direction than the current config
  *
  * The fix records the analysis that produced the canvas in `metadata.analysis`
  * and replays it verbatim. For canvases exported before that field existed the
- * plan is inferred from the graph itself (entry window + observed depth).
+ * plan is inferred from the graph itself (entry window). Outgoing always runs with
+ * no depth limit.
  *
  * NOTE: these functions are extracted as plain JS by the golden test harness
  * (test-fixtures/helpers/load-functions.js), so keep them free of generic type
@@ -33,7 +34,7 @@ export interface AnalysisRecord {
     rootWindowId?: string;
     /** 'outgoing' | 'incoming' */
     direction?: string;
-    /** Analysis depth (-1 = recursive to root). */
+    /** Analysis depth (-1 = no limit: callees until they run out / callers up to the root). */
     depth?: number;
 }
 
@@ -116,51 +117,6 @@ export function pickRootWindow(windows: any[], connections: any[], rootWindowId?
         return anyEntry;
     }
     return windows[0];
-}
-
-/**
- * Longest path (in hops) from `rootId` following connections. Cycle-safe.
- * Used so re-analysing a canvas exported with a deeper setting than the current
- * config does not silently shrink it.
- */
-export function computeGraphDepth(connections: any[], rootId: string): number {
-    if (!Array.isArray(connections) || connections.length === 0 || !rootId) {
-        return 0;
-    }
-    const adjacency: Map<string, string[]> = new Map();
-    for (const conn of connections) {
-        if (!conn || conn.from === conn.to) {
-            continue;
-        }
-        const children = adjacency.get(conn.from);
-        if (children) {
-            children.push(conn.to);
-        } else {
-            adjacency.set(conn.from, [conn.to]);
-        }
-    }
-
-    let maxDepth = 0;
-    const visited: Set<string> = new Set();
-    visited.add(rootId);
-    let frontier = [rootId];
-    while (frontier.length > 0) {
-        const next: string[] = [];
-        for (const id of frontier) {
-            const children = adjacency.get(id) || [];
-            for (const child of children) {
-                if (!visited.has(child)) {
-                    visited.add(child);
-                    next.push(child);
-                }
-            }
-        }
-        if (next.length > 0) {
-            maxDepth++;
-        }
-        frontier = next;
-    }
-    return maxDepth;
 }
 
 /** Window code (string or `[{line, content}]`) as a list of raw text lines. */
@@ -262,10 +218,12 @@ export function resolveDeclarationLine(windowData: any): number {
 
 /**
  * Build the plan for "ルート再解析" from the canvas on disk.
- * `defaults.depth` is the language config depth, used only when the canvas has
- * no recorded analysis. A change set canvas (`metadata.changeSet`) has no plan (null).
+ * Outgoing is always re-analysed with no depth limit (-1), whatever depth the canvas
+ * was exported with; incoming keeps the recorded depth (1 = direct callers or
+ * -1 = to the root, both chosen by the user). A change set canvas
+ * (`metadata.changeSet`) has no plan (null).
  */
-export function buildReanalysisPlan(currentJson: any, defaults: any): ReanalysisPlan | null {
+export function buildReanalysisPlan(currentJson: any): ReanalysisPlan | null {
     // 変更集合キャンバス（metadata.changeSet）はルートを持たない。再生成は callcanvas.openChangeSet で行う
     const meta = currentJson && currentJson.metadata;
     if (meta && typeof meta === 'object' && meta.changeSet && typeof meta.changeSet === 'object') {
@@ -282,15 +240,10 @@ export function buildReanalysisPlan(currentJson: any, defaults: any): Reanalysis
     const hasRecordedRoot = typeof recorded.root === 'string' && recorded.root.length > 0;
     const hasRecordedClass = typeof recorded.rootClass === 'string' && recorded.rootClass.length > 0;
 
-    const defaultDepth = (defaults && typeof defaults.depth === 'number') ? defaults.depth : 5;
-    let depth = defaultDepth;
-    if (typeof recorded.depth === 'number' && recorded.depth !== 0) {
-        depth = recorded.depth;
-    } else {
-        // Never shrink a canvas that was exported deeper than the current config.
-        const observed = computeGraphDepth(connections, rootWindow ? rootWindow.id : '');
-        depth = defaultDepth > observed ? defaultDepth : observed;
-    }
+    const direction = (recorded.direction === 'incoming') ? 'incoming' : 'outgoing';
+    const depth = (direction === 'incoming' && typeof recorded.depth === 'number' && recorded.depth !== 0)
+        ? recorded.depth
+        : -1;
 
     const recordedPath = (typeof recorded.rootFilePath === 'string' && recorded.rootFilePath.length > 0)
         ? recorded.rootFilePath
@@ -302,7 +255,7 @@ export function buildReanalysisPlan(currentJson: any, defaults: any): Reanalysis
         methodSignature: hasRecordedRoot && recorded.root ? recorded.root : null,
         rootClass: hasRecordedClass && recorded.rootClass ? recorded.rootClass : null,
         rootFilePath,
-        direction: (recorded.direction === 'incoming') ? 'incoming' : 'outgoing',
+        direction,
         depth,
         declLine: resolveDeclarationLine(rootWindow),
         source: (hasRecordedRoot || hasRecordedClass) ? 'metadata' : 'inferred'
@@ -387,6 +340,21 @@ export function withAnalysisMetadata(data: any, record: AnalysisRecord): any {
     }
     data.metadata = Object.assign({}, existing, { analysis });
     return data;
+}
+
+/**
+ * Keep the canvas filter (`filters`: windows the person hid on the canvas) on a canvas regenerated from scratch
+ * (ルート再解析, live change set refresh). The filter is the person's intent for this canvas, not analysis output.
+ */
+export function carryCanvasFilters(oldJson: any, newData: any): any {
+    if (!newData || typeof newData !== 'object') {
+        return newData;
+    }
+    const filters = oldJson && oldJson.filters;
+    if (filters && typeof filters === 'object' && !Array.isArray(filters)) {
+        newData.filters = filters;
+    }
+    return newData;
 }
 
 /** Window-count comparison used for the completion message. */

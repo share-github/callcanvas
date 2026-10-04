@@ -2,7 +2,7 @@
   "name": "javascript-call-hierarchy",
   "displayName": "JavaScript/TypeScript Call Hierarchy Analyzer",
   "description": "Analyze and visualize JavaScript/TypeScript function call hierarchies",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "publisher": "share-github",
   "license": "MIT",
   "author": "share-github",
@@ -48,16 +48,6 @@
           "group": "navigation"
         }
       ]
-    },
-    "configuration": {
-      "title": "JS Call Hierarchy",
-      "properties": {
-        "jsCallHierarchy.depth": {
-          "type": "number",
-          "default": 5,
-          "description": "Maximum depth of call hierarchy analysis"
-        }
-      }
     }
   },
   "scripts": {

@@ -18,10 +18,10 @@ const {
     ConfigurationTarget, EndOfLine, languageIdFor
 } = require('./types');
 
-const WALK_SKIP_DIRS = new Set([
-    '.git', 'node_modules', '.gradle', '.idea', '.vscode', 'out', 'dist',
-    '.callcanvas-cache', '.next', 'coverage'
-]);
+/** VS Code's default `files.exclude` (applied by findFiles when its exclude argument is undefined) */
+const DEFAULT_FILES_EXCLUDE = {
+    '**/.git': true, '**/.svn': true, '**/.hg': true, '**/CVS': true, '**/.DS_Store': true, '**/Thumbs.db': true
+};
 
 /** Translate a vscode glob (`**​/pom.xml`) into a RegExp matched against a relative path. */
 function globToRegExp(glob) {
@@ -187,8 +187,30 @@ function createVscodeShim(host) {
         index: 0
     }];
 
-    function walk(dir, relBase, matcher, excludeMatcher, max, results, depth) {
-        if (results.length >= max || depth > 12) {
+    /**
+     * The excludes of findFiles(include, exclude), as VS Code: undefined → `files.exclude` (defaults merged with the
+     * settings), null → none, a glob → that glob only.
+     * @returns {RegExp[]}
+     */
+    function findFilesExcludes(exclude) {
+        if (exclude === null) {
+            return [];
+        }
+        if (exclude !== undefined) {
+            return [globToRegExp(exclude)];
+        }
+        let configured = {};
+        try {
+            configured = (host.config && host.config.section('files').get('exclude', {})) || {};
+        } catch { /* no settings */ }
+        const merged = Object.assign({}, DEFAULT_FILES_EXCLUDE, configured);
+        return Object.keys(merged).filter(k => merged[k] === true).map(k => globToRegExp(k));
+    }
+
+    // All levels, no directory skipped except by the excludes (like VS Code's findFiles).
+    // Symbolic links are not followed (Dirent.isDirectory() is false for them).
+    function walk(dir, relBase, matcher, excludes, max, results) {
+        if (results.length >= max) {
             return;
         }
         let entries;
@@ -203,11 +225,12 @@ function createVscodeShim(host) {
             }
             const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
             if (entry.isDirectory()) {
-                if (WALK_SKIP_DIRS.has(entry.name)) {
+                // An excluded folder (`**/.git`, `**/node_modules/**`) is not entered
+                if (excludes.some(re => re.test(rel) || re.test(rel + '/'))) {
                     continue;
                 }
-                walk(path.join(dir, entry.name), rel, matcher, excludeMatcher, max, results, depth + 1);
-            } else if (matcher.test(rel) && !(excludeMatcher && excludeMatcher.test(rel))) {
+                walk(path.join(dir, entry.name), rel, matcher, excludes, max, results);
+            } else if (matcher.test(rel) && !excludes.some(re => re.test(rel))) {
                 results.push(Uri.file(path.join(dir, entry.name)));
             }
         }
@@ -337,11 +360,12 @@ function createVscodeShim(host) {
                 const p = typeof pathOrUri === 'string' ? pathOrUri : pathOrUri.fsPath;
                 return path.relative(host.projectRoot, p);
             },
-            async findFiles(include, exclude, maxResults = 1000) {
+            async findFiles(include, exclude, maxResults) {
                 const matcher = globToRegExp(include);
-                const excludeMatcher = exclude ? globToRegExp(exclude) : null;
                 const results = [];
-                walk(host.projectRoot, '', matcher, excludeMatcher, maxResults, results, 0);
+                // maxResults omitted = no limit (as VS Code)
+                const max = typeof maxResults === 'number' && maxResults > 0 ? maxResults : Infinity;
+                walk(host.projectRoot, '', matcher, findFilesExcludes(exclude), max, results);
                 log(`findFiles(${include}) -> ${results.length}`);
                 return results;
             },

@@ -33,10 +33,12 @@ const { resolveSignaturesAtLines } = require(resolverPath);
 
 // Load template include resolver if available
 let collectScriptsFromTemplateTree = null;
+let findAllHtmlsForJsFile = null;
 const templateResolverPath = path.join(extensionRoot, 'out', 'htmlProjectResolver.js');
 if (fs.existsSync(templateResolverPath)) {
     const templateResolver = require(templateResolverPath);
     collectScriptsFromTemplateTree = templateResolver.collectScriptsFromTemplateTree;
+    findAllHtmlsForJsFile = templateResolver.findAllHtmlsForJsFile;
 }
 
 // Load include map modules if available
@@ -124,6 +126,37 @@ for (const testName of testCases) {
         continue;
     }
     // --- end resolveLines mode ---
+
+    // --- findHtmls mode: templates that load targetFile (parent directories up to the project root, webapp dirs at all levels) ---
+    if (mode === 'findHtmls') {
+        const result = {
+            htmlPaths: findAllHtmlsForJsFile(path.resolve(testDir, targetFile))
+                .map(r => path.relative(testDir, r.htmlPath).split(path.sep).join('/')).sort()
+        };
+        if (UPDATE) {
+            fs.writeFileSync(expectedPath, JSON.stringify(result, null, 2) + '\n', 'utf-8');
+            console.log(`[UPDATE] ${testName}`);
+            passed++;
+            continue;
+        }
+        if (!fs.existsSync(expectedPath)) {
+            console.error(`[FAIL]   ${testName}: expected.json not found. Run with --update to create it.`);
+            failed++;
+            continue;
+        }
+        const expected = JSON.parse(fs.readFileSync(expectedPath, 'utf-8'));
+        if (JSON.stringify(expected) === JSON.stringify(result)) {
+            console.log(`[PASS]   ${testName}`);
+            passed++;
+        } else {
+            console.error(`[FAIL]   ${testName}:`);
+            console.error(`         expected ${JSON.stringify(expected.htmlPaths)}`);
+            console.error(`         got      ${JSON.stringify(result.htmlPaths)}`);
+            failed++;
+        }
+        continue;
+    }
+    // --- end findHtmls mode ---
 
     // --- includeMap mode ---
     if (mode === 'includeMap') {

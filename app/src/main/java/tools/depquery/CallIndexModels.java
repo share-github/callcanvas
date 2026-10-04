@@ -368,11 +368,13 @@ class CallIndexModels {
          * 1.2 = フィールド参照（methods[].fieldRefs と fields）を追加、
          * 1.3 = 型参照を加えて汎用化（methods[].refs と symbols。fieldRefs / fields は廃止）、
          * 1.4 = 呼び出しの終端の列（callers / callees の endCol。同じ行の呼び出しの実行順）を追加、
-         * 1.5 = 差分更新の依存情報（callees の virtual と call-index.deps）を追加。
+         * 1.5 = 差分更新の依存情報（callees の virtual と call-index.deps）を追加、
+         * 1.6 = 除外パターン（--exclude / --include）を廃止。1.5 以前は拡張の既定の除外で
+         * generated / config / dto を含むクラスへの辺が抜けている。
          * 世代が違うインデックスは差分更新せずフル再構築する（新旧の解析結果を混在させないため）。
          * 解析では世代違いを使わずソースを解析する。上げたら拡張の CALL_INDEX_VERSION（extension.ts）も合わせる。
          */
-        static final String CURRENT_VERSION = "1.5";
+        static final String CURRENT_VERSION = "1.6";
 
         @JsonProperty("version")
         String version;

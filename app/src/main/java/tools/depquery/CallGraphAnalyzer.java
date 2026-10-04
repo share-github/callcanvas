@@ -14,8 +14,10 @@ import tools.depquery.CallIndexModels.*;
  */
 class CallGraphAnalyzer {
 
-    /** --depth -1（ルートまで）の incoming で辿る階層の安全上限 */
-    static final int MAX_INCOMING_DEPTH = 50;
+    /** 階層 depth のメソッドから次の階層へ進めるか（maxDepth -1 = 制限なし） */
+    static boolean canDescend(int depth, int maxDepth) {
+        return maxDepth < 0 || depth < maxDepth;
+    }
 
     record Item(String fqn, int depth) {
     }
@@ -34,7 +36,7 @@ class CallGraphAnalyzer {
 
         while (!q.isEmpty()) {
             var it = q.removeFirst();
-            if (!visited.add(it.fqn) || it.depth > cfg.depth)
+            if (!visited.add(it.fqn) || (cfg.depth >= 0 && it.depth > cfg.depth))
                 continue;
 
             MethodEntry indexedMethod = callIndex.getMethod(it.fqn);
@@ -56,16 +58,9 @@ class CallGraphAnalyzer {
 
             for (CallRef calleeRef : indexedMethod.callees) {
                 boolean isOverride = "override".equals(calleeRef.type);
-                boolean accepted = acceptByFilter(calleeRef.fqn, cfg);
 
-                // フィルタ通過した非override calleeのみlastCallTargetFqnに記録
-                // フィルタ除外時はnullにリセット（overrideがcallerからのフォールバックエッジを使うように）
                 if (!isOverride) {
-                    lastCallTargetFqn = accepted ? calleeRef.fqn : null;
-                }
-
-                if (!accepted) {
-                    continue;
+                    lastCallTargetFqn = calleeRef.fqn;
                 }
 
                 // Create edge: override -> interface->implementation, others -> caller->callee
@@ -95,7 +90,7 @@ class CallGraphAnalyzer {
                 if (calleeEntry != null) {
                     createNodeFromEntry(graph, calleeEntry);
 
-                    if (!visited.contains(calleeRef.fqn) && it.depth < cfg.depth) {
+                    if (!visited.contains(calleeRef.fqn) && canDescend(it.depth, cfg.depth)) {
                         q.add(new Item(calleeRef.fqn, it.depth + 1));
                     }
                 } else {
@@ -111,7 +106,7 @@ class CallGraphAnalyzer {
     /**
      * Incoming calls: ターゲットメソッド（グラフに追加済みのノード）の呼び出し元を BFS で辿る
      *
-     * @param maxDepth 呼び出し元を辿る階層数
+     * @param maxDepth 呼び出し元を辿る階層数（-1 = 制限なし。ルートまで）
      */
     static void collectIncomingCalls(GraphModels.Graph g, AnalyzerConfig cfg, CallIndex callIndex, int maxDepth) {
         // ターゲットメソッド（グラフに既に追加されているノード）
@@ -138,9 +133,6 @@ class CallGraphAnalyzer {
             if (indexedMethod == null) continue;
 
             for (CallRef callerRef : indexedMethod.callers) {
-                if (!acceptByFilter(callerRef.fqn, cfg))
-                    continue;
-
                 // 呼び出し元のノードを先に追加
                 MethodEntry callerEntry = callIndex.getMethod(callerRef.fqn);
                 if (callerEntry != null) {
@@ -153,7 +145,7 @@ class CallGraphAnalyzer {
 
                 // BFS: 未訪問かつ深さ上限内なら次の探索候補に追加
                 // depth=N means N levels of callers; entry.depth+1 is the next level
-                if (!visited.contains(callerRef.fqn) && (entry.depth + 1) <= maxDepth) {
+                if (!visited.contains(callerRef.fqn) && canDescend(entry.depth, maxDepth)) {
                     visited.add(callerRef.fqn);
                     queue.add(new BfsEntry(callerRef.fqn, entry.depth + 1));
                 }

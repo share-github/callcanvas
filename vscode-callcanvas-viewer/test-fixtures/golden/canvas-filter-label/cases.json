@@ -1,0 +1,50 @@
+[
+  {
+    "label": "class: src/main/java/com/ex/dto/UserDto.java",
+    "input": {
+      "kind": "class",
+      "key": "src/main/java/com/ex/dto/UserDto.java"
+    },
+    "expected": "com.ex.dto.UserDto"
+  },
+  {
+    "label": "package: src/main/java/com/ex/dto",
+    "input": {
+      "kind": "package",
+      "key": "src/main/java/com/ex/dto"
+    },
+    "expected": "com.ex.dto"
+  },
+  {
+    "label": "class: module-app/src/main/java/com/ex/A.java",
+    "input": {
+      "kind": "class",
+      "key": "module-app/src/main/java/com/ex/A.java"
+    },
+    "expected": "com.ex.A"
+  },
+  {
+    "label": "class: web/js/app.js",
+    "input": {
+      "kind": "class",
+      "key": "web/js/app.js"
+    },
+    "expected": "web/js/app.js"
+  },
+  {
+    "label": "package: web/js",
+    "input": {
+      "kind": "package",
+      "key": "web/js"
+    },
+    "expected": "web/js"
+  },
+  {
+    "label": "package: src/main/java",
+    "input": {
+      "kind": "package",
+      "key": "src/main/java"
+    },
+    "expected": "src/main/java"
+  }
+]

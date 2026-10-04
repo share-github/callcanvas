@@ -4,6 +4,8 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -151,7 +153,31 @@ public class DepQueryCli {
     /**
      * Call Indexを構築または増分更新
      */
+    /**
+     * インデックスの構築・差分更新は 1 プロジェクトにつき同時に 1 つ。拡張・nvim ホスト・Claude Code の hook など
+     * 別プロセスから重なっても、<プロジェクト>/.callcanvas-cache/build-index.lock の OS のファイルロックで順番にする
+     * （後から来た方は待ってから差分更新するので、待った分の変更も取り込まれる。プロセスが死ねばロックは外れる）。
+     */
     private static void buildCallIndex(AnalyzerConfig cfg) throws Exception {
+        Path projectRoot = cfg.workspace != null ? cfg.workspace : cfg.outDir.getParent();
+        Path lockDir = projectRoot.resolve(".callcanvas-cache");
+        Files.createDirectories(lockDir);
+        try (FileChannel channel = FileChannel.open(lockDir.resolve("build-index.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            FileLock lock = channel.tryLock();
+            if (lock == null) {
+                info("[INFO] Another call index build is running for this project; waiting for it to finish...");
+                lock = channel.lock();
+            }
+            try {
+                buildCallIndexLocked(cfg);
+            } finally {
+                lock.release();
+            }
+        }
+    }
+
+    private static void buildCallIndexLocked(AnalyzerConfig cfg) throws Exception {
         long totalStart = startTiming("Index Build");
         info("[INFO] Building/updating call index...");
         
@@ -436,7 +462,7 @@ public class DepQueryCli {
             }
             endTiming("BFS Analysis", analysisStart);
         } else {
-            int maxDepth = (cfg.depth == -1) ? MAX_INCOMING_DEPTH : cfg.depth;
+            int maxDepth = cfg.depth;
             if (onDemand) {
                 // インデックス無しでは 1 階層のみ（全階層の呼び出し元を求めるには全ファイルの解析が要る）
                 if (cfg.depth == -1) {

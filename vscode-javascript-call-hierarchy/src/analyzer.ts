@@ -36,7 +36,8 @@ export function analyzeCallHierarchy(
     targetFilePath: string,
     targetLine: number,
     rootDir: string,
-    maxDepth: number = 5,
+    /** Levels to follow; -1 = no limit (until the callees run out) */
+    maxDepth: number = -1,
     log: LogFn = () => {}
 ): CallGraph {
     const checker = program.getTypeChecker();
@@ -66,7 +67,7 @@ export function analyzeCallHierarchy(
 
     while (queue.length > 0) {
         const [currentSig, depth] = queue.shift()!;
-        if (depth >= maxDepth) {
+        if (maxDepth >= 0 && depth >= maxDepth) {
             continue;
         }
 

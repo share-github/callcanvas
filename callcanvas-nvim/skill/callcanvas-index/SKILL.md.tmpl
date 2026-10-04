@@ -1,0 +1,44 @@
+---
+name: callcanvas-index
+description: Build or update the CallCanvas Java call index of the current project (the index the CallCanvas call-hierarchy / change-set canvases are drawn from). Use when the user asks to build, rebuild, update or refresh the call index / CallCanvas index ("index を構築", "インデックスを更新", "build call index"), or before analysing with CallCanvas when its index is missing or older than your edits.
+---
+
+# CallCanvas: build / update the Java call index
+
+CallCanvas draws Java call hierarchies and change-set canvases from a call index kept in the
+project (`<project>/.callcanvas-cache/`). Build it once, then update it after editing Java files;
+an update re-analyses only what the edits affect (the result is the same as a full build).
+
+```
+CALLCANVAS = {{CALLCANVAS}}
+```
+
+## Build or update
+
+Run from the project (repository) directory, or pass `--root <dir>` / `--file <path>`:
+
+```bash
+{{CALLCANVAS}} build-index
+```
+
+- No editor or browser is needed; it starts what it needs and exits when done.
+- The project root is found like the editor does (multi-module Maven / Gradle builds are indexed
+  together from their root).
+- The first build takes from seconds to several minutes depending on the project; later runs
+  update incrementally. Let it finish (do not run it in the background and move on if the next
+  step needs the index).
+- Output is one JSON line: `{"ok":true}` on success, `{"ok":false,"error":"..."}` with exit code 1
+  on failure — report the error to the user as is.
+- Builds of the same project never overlap: a run that finds another one in progress waits for it,
+  then updates.
+
+## When to run it
+
+- The user asks to build / rebuild / update the index.
+- The user wants a CallCanvas canvas (call hierarchy or change set) and `.callcanvas-cache/call-index.meta`
+  does not exist yet — ask before the first build of a large project, since it writes the
+  `.callcanvas-cache/` directory into their project.
+
+You usually do **not** need to update an existing index yourself after editing: when the
+CallCanvas Claude Code hook is installed (`:CallCanvasInstallHook`), every turn's end updates an
+existing index in the background (`index-hook`; it never builds a first index).

@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { log, logError } from './logger';
+import { carryCanvasFilters } from './reanalysis';
 import { ChangeSetTarget, getRepoRoot, parseChangeSetTarget, parseLiveArg, showCommitHashInput, snapshotsDiffer, snapshotWorktree } from './gitUtils';
 import {
     ClientsideAnalysis, ClientsideChangeSetResult, ClientsideRequestFile, JavaChangeSetRequestFile, JavaChangeSetResult,
@@ -268,7 +269,7 @@ export async function refreshLiveChangeSet(jsonPath: string, since?: string): Pr
             logError(`Change set invariant violations:\n  ${generated.errors.join('\n  ')}`);
         }
         const pendingPath = livePendingPath(jsonPath);
-        fs.writeFileSync(pendingPath, JSON.stringify(generated.canvas, null, 2), 'utf8');
+        fs.writeFileSync(pendingPath, JSON.stringify(carryCanvasFilters(canvas, generated.canvas), null, 2), 'utf8');
         log(`Live change set rebuilt: ${pendingPath} (${generated.fileCount} files, ${generated.canvas.windows.length} windows)`);
         const res: LiveRefreshResult = { success: true, head, changed: true, pendingPath, ...changeSetCounts(generated) };
         if (generated.javaError) res.javaError = generated.javaError;

@@ -729,5 +729,144 @@
       "backwardIsReverse": true,
       "anchors": []
     }
+  },
+  {
+    "label": "キャンバスのフィルタで隠したウィンドウ（inner）には入らない",
+    "input": {
+      "canvas": {
+        "windows": [
+          {
+            "id": "run",
+            "displayName": "run",
+            "filePath": "src/run.java",
+            "startLine": 10,
+            "code": "public void run() {\n    outer(inner(1));\n    // comment\n\n    wrap(\n        arg()\n    );\n    a(); b();\n}",
+            "language": "java"
+          },
+          {
+            "id": "inner",
+            "displayName": "inner",
+            "filePath": "src/inner.java",
+            "startLine": 30,
+            "code": "int inner(int x) {\n    return x;\n}",
+            "language": "java"
+          },
+          {
+            "id": "outer",
+            "displayName": "outer",
+            "filePath": "src/outer.java",
+            "startLine": 40,
+            "code": "void outer(int x) { }",
+            "language": "java"
+          },
+          {
+            "id": "wrap",
+            "displayName": "wrap",
+            "filePath": "src/wrap.java",
+            "startLine": 50,
+            "code": "void wrap(int x) { }",
+            "language": "java"
+          },
+          {
+            "id": "arg",
+            "displayName": "arg",
+            "filePath": "src/arg.java",
+            "startLine": 60,
+            "code": "int arg() { return 0; }",
+            "language": "java"
+          },
+          {
+            "id": "a",
+            "displayName": "a",
+            "filePath": "src/a.java",
+            "startLine": 70,
+            "code": "void a() { }",
+            "language": "java"
+          },
+          {
+            "id": "b",
+            "displayName": "b",
+            "filePath": "src/b.java",
+            "startLine": 80,
+            "code": "void b() { }",
+            "language": "java"
+          }
+        ],
+        "connections": [
+          {
+            "from": "run",
+            "to": "outer",
+            "callLine": 11,
+            "callEndLine": 11,
+            "callEndCol": 20
+          },
+          {
+            "from": "run",
+            "to": "inner",
+            "callLine": 11,
+            "callEndLine": 11,
+            "callEndCol": 19
+          },
+          {
+            "from": "run",
+            "to": "wrap",
+            "callLine": 14,
+            "callEndLine": 16,
+            "callEndCol": 6
+          },
+          {
+            "from": "run",
+            "to": "arg",
+            "callLine": 15,
+            "callEndLine": 15,
+            "callEndCol": 13
+          },
+          {
+            "from": "run",
+            "to": "b",
+            "callLine": 17,
+            "callEndLine": 17,
+            "callEndCol": 15
+          },
+          {
+            "from": "run",
+            "to": "a",
+            "callLine": 17,
+            "callEndLine": 17,
+            "callEndCol": 10
+          }
+        ],
+        "filters": {
+          "classes": [
+            "src/inner.java"
+          ]
+        }
+      },
+      "anchors": []
+    },
+    "expected": {
+      "starts": [
+        "run"
+      ],
+      "forward": [
+        "run:10",
+        "run:11",
+        "outer:40",
+        "run:11",
+        "run:14",
+        "arg:60",
+        "run:15",
+        "wrap:50",
+        "run:14",
+        "run:17",
+        "a:70",
+        "run:17",
+        "b:80",
+        "run:17",
+        "run:18"
+      ],
+      "backwardIsReverse": true,
+      "anchors": []
+    }
   }
 ]

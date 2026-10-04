@@ -9,6 +9,7 @@
  *   callcanvas build-index [--file <path>]
  *   callcanvas changeset [<hash>|workbench|live] [--file <path>]
  *   callcanvas notify
+ *   callcanvas index-hook
  *   callcanvas install-hook [--remove] [--settings <path>]
  *   callcanvas canvases [--canvas <name|path>] [--json]
  *   callcanvas comment --file <path> --line N --text <text> | --batch <json file|->
@@ -20,10 +21,10 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const {
-    CallCanvasHost, detectProjectRoot, sessionFile, sessionDir, NOTIFY_HOOK_PATTERN, claudeUserSettingsPath
+    CallCanvasHost, detectProjectRoot, sessionFile, sessionDir, claudeUserSettingsPath
 } = require('./host');
 const { listCanvases, describeCanvas, resolveCanvasArg, applyComments } = require('./comments');
 
@@ -98,10 +99,14 @@ Usage:
   callcanvas notify    tell the running hosts that the working tree may have changed (live
                        change sets rebuild). For a Claude Code hook: never blocks, prints
                        nothing, always exits 0
+  callcanvas index-hook
+                       update the Java call index of this project in the background, when the
+                       project already has one (never builds a first index). For a Claude Code
+                       hook: never blocks, prints nothing, always exits 0
   callcanvas install-hook [--remove] [--settings <path>]
-                       add (remove) the Claude Code hooks that run \`callcanvas notify\` after
-                       every tool call and when a turn ends, to ~/.claude/settings.json
-                       (or $CLAUDE_CONFIG_DIR/settings.json, or --settings)
+                       add (remove) the Claude Code hooks: \`callcanvas notify\` after every tool
+                       call and when a turn ends, \`callcanvas index-hook\` when a turn ends, to
+                       ~/.claude/settings.json (or $CLAUDE_CONFIG_DIR/settings.json, or --settings)
   callcanvas status [--root <dir>] [--json]
   callcanvas stop   [--root <dir>]
   callcanvas canvases [--root <dir>] [--canvas <name|path>] [--json]
@@ -468,6 +473,9 @@ async function cmdNotify(options) {
     }));
 }
 
+/** Every hook command install-hook writes (`notify`, `index-hook`), for replacing / removing them */
+const INSTALLED_HOOK_PATTERN = /callcanvas[^\s"]*[\\/]src[\\/]cli\.js"?\s+(notify|index-hook)\b/;
+
 /** The Claude Code settings file install-hook edits (the user settings unless --settings). */
 function claudeSettingsPath(options) {
     return options.settings ? path.resolve(options.settings) : claudeUserSettingsPath();
@@ -492,7 +500,7 @@ function removeNotifyHooks(settings) {
                 return true;
             }
             const before = group.hooks.length;
-            group.hooks = group.hooks.filter(h => !(h && typeof h.command === 'string' && NOTIFY_HOOK_PATTERN.test(h.command)));
+            group.hooks = group.hooks.filter(h => !(h && typeof h.command === 'string' && INSTALLED_HOOK_PATTERN.test(h.command)));
             removed += before - group.hooks.length;
             return group.hooks.length > 0;
         });
@@ -507,9 +515,10 @@ function removeNotifyHooks(settings) {
 }
 
 /**
- * `callcanvas install-hook` — add the Claude Code hooks that keep live change set canvases
- * following the AI: `callcanvas notify` after every tool call (PostToolUse, any tool: edits go
- * through Bash as well as Edit / Write) and when a turn ends (Stop). Idempotent: an earlier
+ * `callcanvas install-hook` — add the Claude Code hooks that keep CallCanvas following the AI:
+ * `callcanvas notify` after every tool call (PostToolUse, any tool: edits go through Bash as well
+ * as Edit / Write) and when a turn ends (Stop), for the live change set canvases; and
+ * `callcanvas index-hook` when a turn ends (Stop), for the Java call index. Idempotent: an earlier
  * install (also from another checkout) is replaced. `--remove` takes them out again. The rest
  * of the settings file is kept.
  */
@@ -532,17 +541,94 @@ async function cmdInstallHook(options) {
         }
     } else {
         const slash = (p) => p.split(path.sep).join('/');
-        const command = `"${slash(process.execPath)}" "${slash(path.resolve(__filename))}" notify`;
-        const hook = { type: 'command', command, timeout: 5 };
+        const cli = `"${slash(process.execPath)}" "${slash(path.resolve(__filename))}"`;
+        const hook = { type: 'command', command: `${cli} notify`, timeout: 5 };
+        const indexHook = { type: 'command', command: `${cli} index-hook`, timeout: 5 };
         settings.hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
         settings.hooks.PostToolUse = (settings.hooks.PostToolUse || []).concat([{ matcher: '*', hooks: [hook] }]);
-        settings.hooks.Stop = (settings.hooks.Stop || []).concat([{ hooks: [Object.assign({}, hook)] }]);
+        settings.hooks.Stop = (settings.hooks.Stop || []).concat([{ hooks: [Object.assign({}, hook), indexHook] }]);
     }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
     process.stdout.write(options.remove
         ? `removed the callcanvas hooks from ${file}\n`
-        : `installed the callcanvas hooks (PostToolUse, Stop → callcanvas notify) in ${file}\n`);
+        : `installed the callcanvas hooks (PostToolUse → notify, Stop → notify + index-hook) in ${file}\n`);
+}
+
+/**
+ * Projects whose index the hook keeps up to date: the project of the cwd (Claude Code runs the hook in its
+ * project directory) and the project roots of the running hosts that contain the cwd or lie inside it
+ * (Neovim may have opened a sub-project) — only those that already have an index.
+ */
+function indexHookProjects(cwd) {
+    const roots = new Set([detectProjectRoot(cwd)]);
+    const within = (child, parent) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+    let names = [];
+    try {
+        names = fs.readdirSync(sessionDir()).filter(name => name.endsWith('.json'));
+    } catch { /* no host */ }
+    for (const name of names) {
+        try {
+            const session = JSON.parse(fs.readFileSync(path.join(sessionDir(), name), 'utf8'));
+            process.kill(session.pid, 0);
+            const root = path.resolve(session.projectRoot || '');
+            if (within(cwd, root) || within(root, cwd)) {
+                roots.add(root);
+            }
+        } catch { /* stale */ }
+    }
+    return [...roots].filter(root => fs.existsSync(path.join(root, '.callcanvas-cache', 'call-index.meta')));
+}
+
+function pidAlive(file) {
+    try {
+        process.kill(parseInt(fs.readFileSync(file, 'utf8'), 10), 0);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * `callcanvas index-hook` — the Claude Code Stop hook: update the Java call index in the background.
+ * Like notify it never gets in the AI's way (returns at once, prints nothing, always exits 0). A first
+ * index is never built here (that is the person's call: the index lives in the project); only an
+ * existing one is updated, incrementally. Turns ending during an update are folded into one more update
+ * after it (index-hook.pending); the analyzer's own lock orders it against builds from elsewhere.
+ */
+function cmdIndexHook(options) {
+    const cwd = path.resolve(options.root || process.cwd());
+    for (const root of indexHookProjects(cwd)) {
+        const cache = path.join(root, '.callcanvas-cache');
+        if (pidAlive(path.join(cache, 'index-hook.pid'))) {
+            fs.writeFileSync(path.join(cache, 'index-hook.pending'), '');
+            continue;
+        }
+        spawn(process.execPath, [__filename, 'index-hook-run', '--root', root], {
+            cwd: root, stdio: 'ignore', detached: true
+        }).unref();
+    }
+}
+
+/** The background worker of index-hook: `build-index` until no turn ended meanwhile. */
+function cmdIndexHookRun(options) {
+    const root = path.resolve(options.root);
+    const cache = path.join(root, '.callcanvas-cache');
+    const pidFile = path.join(cache, 'index-hook.pid');
+    const pending = path.join(cache, 'index-hook.pending');
+    fs.writeFileSync(pidFile, String(process.pid));
+    try {
+        do {
+            fs.rmSync(pending, { force: true });
+            spawnSync(process.execPath, [__filename, 'build-index', '--root', root], { cwd: root, stdio: 'ignore' });
+        } while (fs.existsSync(pending));
+    } finally {
+        try {
+            if (fs.readFileSync(pidFile, 'utf8') === String(process.pid)) {
+                fs.rmSync(pidFile, { force: true });
+            }
+        } catch { /* gone */ }
+    }
 }
 
 /** `callcanvas build-index` — build the Java call index for this project. */
@@ -719,6 +805,13 @@ async function main() {
         case 'notify':
             // A hook must not fail the tool call it follows, whatever happens here.
             try { await cmdNotify(options); } catch { /* ignore */ }
+            return;
+        case 'index-hook':
+            // A hook must not fail the turn it follows, whatever happens here.
+            try { cmdIndexHook(options); } catch { /* ignore */ }
+            return;
+        case 'index-hook-run':
+            try { cmdIndexHookRun(options); } catch { /* ignore */ }
             return;
         case 'install-hook': await cmdInstallHook(options); return;
         case 'status': await cmdStatus(options); return;

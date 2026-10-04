@@ -42,7 +42,6 @@ export type OutputFormat = 'json' | 'callcanvas';
 
 export interface AnalyzerOptions {
     depth: number;
-    excludePatterns: string;
     javaPath: string;
     languageLevel: string;
     debug: boolean;
@@ -217,9 +216,6 @@ export async function analyzeCallHierarchy(
     }
 
     // Add exclude patterns
-    if (options.excludePatterns) {
-        args.push('--exclude', options.excludePatterns);
-    }
 
     // Add window width for CallCanvas output
     if (options.windowWidth) {
@@ -470,9 +466,6 @@ export async function analyzeCallHierarchyForClass(
     }
     if (projectInfo.dependencyDirs && projectInfo.dependencyDirs.length > 0) {
         args.push('--cpdir', projectInfo.dependencyDirs.join(','));
-    }
-    if (options.excludePatterns) {
-        args.push('--exclude', options.excludePatterns);
     }
     if (options.windowWidth) {
         args.push('--width', options.windowWidth.toString());

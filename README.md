@@ -77,13 +77,10 @@ code --uninstall-extension share-github.callcanvas-viewer \
 
 | キー | 同梱値 | 既定値 | 説明 |
 |---|---|---|---|
-| `javaCallHierarchy.depth` | `10` | `5` | Java 解析の最大深さ |
 | `javaCallHierarchy.languageLevel` | `"JAVA_21"` | `"JAVA_21"` | 解析対象プロジェクトの Java 言語レベル。`JAVA_8` / `JAVA_11` / `JAVA_17` / `JAVA_21` / `JAVA_22` / `JAVA_23` / `JAVA_24` / `JAVA_25` から、**対象プロジェクトに合わせて**選ぶ |
 | `javaCallHierarchy.debug` | `false` | `false` | 詳細なエラー出力 |
 | `javaCallHierarchy.quiet` | `false` | `false` | ログを抑制し性能サマリのみ出力 |
 | `javaCallHierarchy.timing` | `false` | `false` | ブロック単位の処理時間を出力 |
-| `jsCallHierarchy.depth` | `20` | `5` | JavaScript 解析の最大深さ |
-| `tsCallHierarchy.depth` | `10` | `5` | TypeScript 解析の最大深さ |
 | `callcanvas.windowWidth` | `600` | `600` | Viewer のウィンドウ幅（px） |
 | `callcanvas.jumpToCallTargetKey` | `"shift+b"` | `"f12"` | Viewer 内で呼び出し先へジャンプするキー |
 | `callcanvas.debug` | `false` | `false` | Viewer のデバッグ出力 |
@@ -94,7 +91,6 @@ code --uninstall-extension share-github.callcanvas-viewer \
 | キー | 既定値 | 説明 |
 |---|---|---|
 | `javaCallHierarchy.javaPath` | `""` | 解析器を実行する Java のパス（空なら PATH の `java`） |
-| `javaCallHierarchy.excludePatterns` | `"**generated**,**config**,**dto**"` | 解析から除外するパターン（カンマ区切り） |
 | `callcanvas.minWindowHeight` / `callcanvas.maxWindowHeight` | `80` / `600` | Viewer ウィンドウの高さの下限 / 上限（px） |
 | `tsCallHierarchy.nestedLocalWindows` | `true` | 名前付きのローカル関数を別ウィンドウに分割する |
 | `callcanvas.jumpBackKey` | `"shift+o"` | **Neovim + ブラウザ利用時のみ**。ジャンプ履歴を戻るキー（VS Code 側は `alt+←`） |
@@ -105,7 +101,11 @@ code --uninstall-extension share-github.callcanvas-viewer \
 1. 解析したいメソッド / 関数の宣言行にカーソルを置く
 2. 右クリック → **`CallCanvas: Open Viewer with File`**（またはコマンドパレットから同名コマンド）
 3. 呼び出し階層が CallCanvas JSON（`callcanvas_<名前>.json`）に出力され、Viewer で開く
-4. Viewer 上で **`CallCanvas: Analyze Next Level`** を実行すると、さらに深い階層を追加解析する
+4. 呼び出し先は尽きるまで辿る（深さの上限や除外パターンは無い。黙って打ち切らない）。キャンバスに無い呼び出し先は
+   Viewer 上で **`CallCanvas: Analyze Next Level`** を実行すると追加解析する
+5. ノイズは Viewer の **フィルタ**で隠す: ツールバーの「フィルタ」→「getter/setter を隠す」、タイトルバーの右クリック →
+   「このクラスを隠す」「このパッケージを隠す」。そこからしか届かない呼び出し先も一緒に隠れ、隠した件数はツールバーに
+   「フィルタ（非表示 N）」と出る。フィルタはキャンバスごとに保存され、メニューから解除できる
 
 Java ではクラス宣言行にカーソルを置くとクラス単位で解析する（初回はインデックス構築の完了を待つ）。
 
@@ -157,7 +157,7 @@ done
   main = 'callcanvas',           -- lua モジュール名（ディレクトリ名と異なる）
   cmd = { 'CallCanvas', 'CallCanvasBrowse', 'CallCanvasUrl',
           'CallCanvasList', 'CallCanvasStatus', 'CallCanvasStop', 'CallCanvasChangeSet',
-          'CallCanvasInstallHook', 'CallCanvasInstallSkill' },
+          'CallCanvasInstall', 'CallCanvasInstallHook', 'CallCanvasInstallSkill' },
   keys = { { '<leader>vv', '<cmd>CallCanvas<cr>', desc = 'CallCanvas' } },
   opts = {
     -- Neovim がコンテナ / リモートで、ブラウザが手元にある場合:
@@ -177,10 +177,11 @@ done
 |---|---|
 | `:CallCanvas`（`<leader>vv`） | カーソル位置のメソッド / 関数を解析し、URL をクリップボードへ入れる |
 | `:CallCanvasChangeSet [<hash>\|workbench\|live]`（`<leader>vc`） | 変更集合キャンバス。引数なしならライブ / ワークベンチ / 直近のコミットの一覧から選ぶ。`live` は AI の作業を追う（下記） |
-| `:CallCanvasInstallHook[!]` | ライブ変更集合に必要な Claude Code の hook を足す（`!` で外す。下記） |
+| `:CallCanvasInstall[!]` | Claude Code 連携をまとめて入れる: hook（ライブ変更集合・呼び出しインデックスの自動更新）と skill（キャンバスへのコメント・インデックスの構築）。`!` で両方外す（下記） |
+| `:CallCanvasInstallHook[!]` | hook だけを足す / 外す |
 | `:CallCanvasList`（`<leader>vl`） | 開いているキャンバスの一覧 |
 | `:CallCanvasUrl`（`<leader>vu`） | URL の再表示・再コピー |
-| `:CallCanvasInstallSkill` | Claude Code にキャンバスへコメントを書かせる skill を書き出す（下記） |
+| `:CallCanvasInstallSkill` | skill だけを書き出す |
 | `:CallCanvasStatus` / `:CallCanvasStop` | ホストの状態表示 / 終了 |
 
 1. 解析したいメソッド / 関数の行にカーソルを置いて `:CallCanvas`
@@ -192,26 +193,42 @@ done
    「今解析したキャンバス」を指すので、**新しいタブに貼れば並べて比較できる**
    （ページ右下の `canvases ▾` からも切り替えられる）
 
+Claude Code との連携（最初に 1 回）:
+
+nvim で `:CallCanvasInstall` を実行する。以下の hook と skill をまとめて入れる（何度実行しても重複しない。`:CallCanvasInstall!` で両方外す）。
+入れたあと、起動中の Claude Code は起動し直す。
+
+- hook: `~/.claude/settings.json`（`$CLAUDE_CONFIG_DIR` があればその下）に、ツール呼び出しのたび（`PostToolUse`。全ツール）と
+  ターンの終わり（`Stop`）に `callcanvas notify`（ライブ変更集合）、ターンの終わりに `callcanvas index-hook`（インデックスの差分更新）を
+  呼ぶ hook を足す（既存の設定と hook は残す）。特定のリポジトリだけにするなら CLI で
+  `node <このリポジトリ>/callcanvas-nvim/src/cli.js install-hook --settings <リポジトリ>/.claude/settings.local.json`
+- skill: `~/.claude/skills/callcanvas-comment/SKILL.md`（キャンバスへのコメント）と `callcanvas-index/SKILL.md`（インデックスの構築・更新）に、
+  この環境の CLI のパスを埋めて書き出す。sh を使わないので macOS / Windows / コンテナで同じ。特定のリポジトリだけなら
+  `:CallCanvasInstall .claude/skills`（skill の置き場所。hook は上の CLI で）
+- 片方だけなら `:CallCanvasInstallHook[!]` / `:CallCanvasInstallSkill`
+
 Claude Code にコード解説をキャンバスへ書かせる:
 
-1. nvim で `:CallCanvasInstallSkill` を 1 回実行する（`~/.claude/skills/callcanvas-comment/SKILL.md` に、
-   この環境の CLI のパスを埋めた skill を書き出す。sh を使わないので macOS / Windows / コンテナで同じ。
-   特定のリポジトリだけなら `:CallCanvasInstallSkill .claude/skills`）
+1. `:CallCanvasInstall` を済ませておく（`callcanvas-comment` skill）
 2. 任意のリポジトリの Claude Code に「callcanvas のキャンバスに〜を解説して」と頼む。AI は
    `callcanvas canvases`（キャンバスと各ウィンドウのファイル・行範囲）を見て、`callcanvas comment
    --file <path> --line N --text ...` でファイル + 行番号を指定して書く（変更集合の追加・削除行も可）
 3. ブラウザをリロードするとコメントが出る（AI が書く前から開いていたタブは、編集する前にリロードする）
+
+AI（Claude Code）がコーディングするときの呼び出しインデックス:
+
+- `:CallCanvasInstall` で入れた hook が、AI のターンの終わりごとに**既にある**インデックスを裏で差分更新する（`callcanvas index-hook`。
+  最初の構築はしない。即終了・無出力）
+- 「インデックスを構築して / 更新して」と頼めば、`:CallCanvasInstall` で入れた `callcanvas-index` skill で AI が
+  `callcanvas build-index` を実行する（nvim・ブラウザ不要）
+- 同じプロジェクトの構築は重ならない（後から来た方は待ってから差分更新する）
 
 AI（Claude Code）の作業をライブで追う（ライブ変更集合）:
 
 **Claude Code の hook が必要**（無いと作業ツリーの変化がホストに伝わらず、キャンバスは更新されない。
 その場合はブラウザのバッジと nvim の通知に「hook が未設定」と出る）。
 
-1. nvim で `:CallCanvasInstallHook` を 1 回実行する。`~/.claude/settings.json`（`$CLAUDE_CONFIG_DIR` があればその下）に、
-   ツール呼び出しのたび（`PostToolUse`。全ツール）とターンの終わり（`Stop`）に `callcanvas notify` を呼ぶ hook を足す
-   （既存の設定と hook は残す。何度実行しても重複しない。`:CallCanvasInstallHook!` で外す）。
-   特定のリポジトリだけにするなら CLI で `node <このリポジトリ>/callcanvas-nvim/src/cli.js install-hook --settings <リポジトリ>/.claude/settings.local.json`。
-   入れたあと、起動中の Claude Code は起動し直す
+1. `:CallCanvasInstall` を済ませておく（`callcanvas notify` の hook）
 2. AI に作業させる前に `:CallCanvasChangeSet live`（一覧の先頭「ライブ」でも可）。今の作業ツリーを起点にした空のキャンバスが開く
 3. 同じマシンの同じリポジトリで Claude Code に作業させる。作業ツリーが変わるたびにホストが裏で作り直し、
    ブラウザ右下のバッジに `更新あり（N ファイル / M 島） 取り込む` が出る。**押したときだけ**表示が新しくなる（読んでいる最中に変わらない）
@@ -297,6 +314,6 @@ AI（Claude Code）の作業をライブで追う（ライブ変更集合）:
 4. Java を解析する場合は `java -version` が 21 以上か確認する。足りなければユーザーに伝え、`javaCallHierarchy.javaPath` の設定を提案する
 5. 「.vscode/settings.json の導入」に従って、対象プロジェクトに設定を入れる。既存の設定ファイルは上書きしない。`javaCallHierarchy.languageLevel` は対象プロジェクトの Java バージョン（`pom.xml` / `build.gradle` など）に合わせる
 6. ユーザーにウィンドウの再読み込みを依頼する
-7. Neovim で AI の作業をライブで追う（ライブ変更集合）なら Claude Code の hook が必要。`~/.claude/settings.json` を書き換えるので、
-   ユーザーの了承を得てから `node <このリポジトリ>/callcanvas-nvim/src/cli.js install-hook`（nvim では `:CallCanvasInstallHook`）を実行し、
+7. Neovim で AI の作業をライブで追う（ライブ変更集合）・AI の編集に合わせて呼び出しインデックスを自動更新するなら Claude Code の hook が必要。`~/.claude/settings.json` を書き換えるので、
+   ユーザーの了承を得てから `node <このリポジトリ>/callcanvas-nvim/src/cli.js install-hook`（nvim では skill も一緒に入る `:CallCanvasInstall`）を実行し、
    起動中の Claude Code の再起動を依頼する（特定のリポジトリだけなら `--settings <リポジトリ>/.claude/settings.local.json`）

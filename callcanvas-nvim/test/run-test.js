@@ -15,7 +15,7 @@ const os = require('os');
 const { execFile, execFileSync } = require('child_process');
 
 const { CallCanvasHost, detectProjectRoot, persistentToken, canvasIdFor } = require('../src/host');
-const { globToRegExp } = require('../src/vscodeShim');
+const { globToRegExp, createVscodeShim } = require('../src/vscodeShim');
 const { ConfigStore, stripJsonComments } = require('../src/config');
 const vm = require('vm');
 const { createChangeSetFixture } = require('./changeset-fixture');
@@ -438,8 +438,8 @@ async function testLiveChangeSet() {
 
 /**
  * `callcanvas install-hook` edits the Claude Code settings: adds the PostToolUse (any tool)
- * and Stop hooks running `callcanvas notify`, keeps everything else, does not duplicate
- * itself, and `--remove` gives back the file it started from.
+ * hook running `callcanvas notify` and the Stop hook running `notify` and `index-hook`, keeps
+ * everything else, does not duplicate itself, and `--remove` gives back the file it started from.
  */
 async function testInstallHook() {
     section('callcanvas install-hook');
@@ -461,6 +461,10 @@ async function testInstallHook() {
             ours(s.hooks.PostToolUse).length === 1 && ours(s.hooks.PostToolUse)[0].matcher === '*', JSON.stringify(s.hooks.PostToolUse));
         check('one Stop hook running notify, the other Stop hook kept',
             ours(s.hooks.Stop).length === 1 && s.hooks.Stop.some(g => g.hooks[0].command === '/usr/local/bin/other-tool'), JSON.stringify(s.hooks.Stop));
+        const indexHooks = (s.hooks.Stop || []).flatMap(g => g.hooks || []).filter(h => / index-hook$/.test(h.command) && /cli\.js/.test(h.command));
+        check('one Stop hook running index-hook (not after every tool call)',
+            indexHooks.length === 1 && !(s.hooks.PostToolUse || []).some(g => (g.hooks || []).some(h => / index-hook$/.test(h.command))),
+            JSON.stringify(s.hooks));
         check('the rest of the settings is kept', s.theme === 'dark' && s.permissions.defaultMode === 'default');
         await runCli(['install-hook', '--remove', '--settings', file]);
         check('--remove gives back the original settings',
@@ -471,6 +475,57 @@ async function testInstallHook() {
             broken.code === 1 && fs.readFileSync(file, 'utf8') === '{ not json', broken.stderr.trim());
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+/**
+ * `callcanvas index-hook` (the Stop hook): returns at once and silently, never builds a first index,
+ * updates an existing one in the background, and folds the turns that end during an update into one more.
+ */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function testIndexHook() {
+    section('callcanvas index-hook (Claude Code Stop hook)');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'callcanvas-index-hook-'));
+    const pkg = path.join(root, 'src', 'main', 'java', 'com', 'example', 'hook');
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(path.join(root, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion><groupId>x</groupId><artifactId>hook</artifactId><version>1</version></project>\n');
+    fs.writeFileSync(path.join(pkg, 'A.java'), 'package com.example.hook;\n\npublic class A {\n    void a() {\n    }\n}\n');
+    const meta = path.join(root, '.callcanvas-cache', 'call-index.meta');
+    const index = path.join(root, '.callcanvas-cache', 'call-index.json');
+    const pidFile = path.join(root, '.callcanvas-cache', 'index-hook.pid');
+    const waitIdle = async () => {
+        for (let i = 0; i < 600 && (fs.existsSync(pidFile) || fs.existsSync(pidFile.replace('.pid', '.pending'))); i++) {
+            await sleep(200);
+        }
+    };
+    try {
+        let t0 = Date.now();
+        let run = await runCli(['index-hook'], { cwd: root });
+        await sleep(1500);
+        check('no index yet: index-hook builds nothing (the first index is the person\'s call)',
+            run.code === 0 && run.stdout === '' && !fs.existsSync(path.join(root, '.callcanvas-cache')), run);
+
+        const built = await runCli(['build-index'], { cwd: root, timeout: 300000 });
+        check('build-index from the shell builds the index (no Neovim, no running host)',
+            built.code === 0 && fs.existsSync(meta), built.stdout + built.stderr);
+
+        fs.writeFileSync(path.join(pkg, 'B.java'), 'package com.example.hook;\n\npublic class B {\n    void addedByTheAi() {\n    }\n}\n');
+        t0 = Date.now();
+        run = await runCli(['index-hook'], { cwd: root });
+        const took = Date.now() - t0;
+        const second = await runCli(['index-hook'], { cwd: root });
+        check('index-hook returns at once, silently, exit 0', run.code === 0 && run.stdout === '' && run.stderr === '' && took < 3000,
+            { took, run });
+        check('a turn ending during the update is folded into one more update (pending)',
+            second.code === 0 && fs.existsSync(pidFile.replace('.pid', '.pending')));
+        await waitIdle();
+        check('the existing index is updated in the background', fs.readFileSync(index, 'utf8').includes('addedByTheAi'));
+        check('the worker cleans up after itself (no pid / pending left)',
+            !fs.existsSync(pidFile) && !fs.existsSync(pidFile.replace('.pid', '.pending')));
+    } finally {
+        await waitIdle();
+        fs.rmSync(root, { recursive: true, force: true });
     }
 }
 
@@ -655,6 +710,40 @@ function testGlob() {
     check('**/*.java matches by extension', globToRegExp('**/*.java').test('src/main/java/A.java'));
 }
 
+async function testFindFilesDepth() {
+    section('workspace.findFiles walks every level (no depth limit)');
+    const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cc-findfiles-'));
+    const deep = path.join(root, ...Array.from({ length: 20 }, (_, i) => 'd' + i));
+    fs.mkdirSync(deep, { recursive: true });
+    fs.writeFileSync(path.join(deep, 'Deep.java'), 'class Deep {}\n');
+    const { vscode } = createVscodeShim({ projectRoot: root });
+    const found = await vscode.workspace.findFiles('**/Deep.java', null, 10);
+    check('a file 20 directories down is found', found.length === 1 && found[0].fsPath === path.join(deep, 'Deep.java'),
+        found.map(u => u.fsPath));
+
+    section('workspace.findFiles excludes as VS Code (no directory skipped on its own)');
+    for (const dir of ['out', 'dist', 'node_modules', '.vscode', 'coverage', '.git']) {
+        fs.mkdirSync(path.join(root, dir, 'x'), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, 'x', 'Hit.java'), '');
+    }
+    const rels = list => list.map(u => path.relative(root, u.fsPath).split(path.sep).join('/')).sort();
+    const none = rels(await vscode.workspace.findFiles('**/Hit.java', null));
+    check('exclude null: every directory is searched (out, dist, node_modules, .vscode, coverage, .git)',
+        JSON.stringify(none) === JSON.stringify(['.git/x/Hit.java', '.vscode/x/Hit.java', 'coverage/x/Hit.java', 'dist/x/Hit.java', 'node_modules/x/Hit.java', 'out/x/Hit.java']), none);
+    const dflt = rels(await vscode.workspace.findFiles('**/Hit.java'));
+    check('exclude undefined: only files.exclude (.git) is left out',
+        JSON.stringify(dflt) === JSON.stringify(['.vscode/x/Hit.java', 'coverage/x/Hit.java', 'dist/x/Hit.java', 'node_modules/x/Hit.java', 'out/x/Hit.java']), dflt);
+    const glob = rels(await vscode.workspace.findFiles('**/Hit.java', '**/node_modules/**'));
+    check('exclude glob: only that glob is left out',
+        JSON.stringify(glob) === JSON.stringify(['.git/x/Hit.java', '.vscode/x/Hit.java', 'coverage/x/Hit.java', 'dist/x/Hit.java', 'out/x/Hit.java']), glob);
+    const many = path.join(root, 'many');
+    fs.mkdirSync(many);
+    for (let i = 0; i < 1100; i++) { fs.writeFileSync(path.join(many, `M${i}.java`), ''); }
+    check('maxResults omitted: no limit (1100 files)', (await vscode.workspace.findFiles('many/*.java')).length === 1100);
+    check('maxResults given: that many', (await vscode.workspace.findFiles('many/*.java', null, 10)).length === 10);
+    fs.rmSync(root, { recursive: true, force: true });
+}
+
 // --- configuration layering (.vscode/settings.json compatibility) ----------
 function testConfig() {
     section('configuration: .vscode/settings.json is honoured');
@@ -668,7 +757,7 @@ function testConfig() {
     fs.writeFileSync(path.join(repo, '.vscode', 'settings.json'), JSON.stringify({
         'callcanvas.jumpToCallTargetKey': 'shift+b',
         'callcanvas.windowWidth': 600,
-        'javaCallHierarchy.depth': 10
+        'javaCallHierarchy.languageLevel': 'JAVA_17'
     }));
     // JSONC: comments and a trailing comma, plus a URL that must survive
     fs.writeFileSync(path.join(module_, '.vscode', 'settings.json'), `{
@@ -688,7 +777,7 @@ function testConfig() {
     check('JSONC comments and trailing commas are tolerated',
         java.get('javaPath', '') === 'http://example.com//jdk', java.get('javaPath', ''));
     check('ancestor values still apply where the nearest file is silent',
-        java.get('depth', 0) === 10, String(java.get('depth', 0)));
+        java.get('languageLevel', '') === 'JAVA_17', String(java.get('languageLevel', '')));
 
     const overridden = new ConfigStore([], module_, { 'callcanvas.windowWidth': 123 });
     check('--set overrides .vscode/settings.json',
@@ -1124,6 +1213,7 @@ async function testCloseKey() {
 
 async function main() {
     testGlob();
+    await testFindFilesDepth();
     testConfig();
     testMultiModuleRoot();
     testBridgeKeys();
@@ -1135,6 +1225,7 @@ async function main() {
     await testChangeSetCli();
     await testLiveChangeSet();
     await testInstallHook();
+    await testIndexHook();
     await testCommentCli();
 
     if (!fs.existsSync(TARGET_FILE)) {

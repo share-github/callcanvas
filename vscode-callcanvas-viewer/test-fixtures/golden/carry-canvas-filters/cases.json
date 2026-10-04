@@ -1,0 +1,56 @@
+[
+  {
+    "label": "ルート再解析・ライブの作り直しでフィルタを引き継ぐ",
+    "input": {
+      "oldJson": {
+        "filters": {
+          "accessors": true,
+          "classes": [
+            "a/B.java"
+          ],
+          "packages": []
+        },
+        "windows": []
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1"
+          }
+        ],
+        "connections": []
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1"
+        }
+      ],
+      "connections": [],
+      "filters": {
+        "accessors": true,
+        "classes": [
+          "a/B.java"
+        ],
+        "packages": []
+      }
+    }
+  },
+  {
+    "label": "フィルタが無ければ何も足さない",
+    "input": {
+      "oldJson": {
+        "windows": []
+      },
+      "newData": {
+        "windows": [],
+        "connections": []
+      }
+    },
+    "expected": {
+      "windows": [],
+      "connections": []
+    }
+  }
+]

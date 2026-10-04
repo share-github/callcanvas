@@ -2,7 +2,7 @@
   "name": "java-call-hierarchy",
   "displayName": "Java Call Hierarchy Analyzer",
   "description": "Analyze and visualize Java method call hierarchies",
-  "version": "0.21.0",
+  "version": "0.23.0",
   "publisher": "share-github",
   "license": "MIT",
   "author": "share-github",
@@ -62,16 +62,6 @@
     "configuration": {
       "title": "Java Call Hierarchy",
       "properties": {
-        "javaCallHierarchy.depth": {
-          "type": "number",
-          "default": 5,
-          "description": "Maximum depth of call hierarchy analysis"
-        },
-        "javaCallHierarchy.excludePatterns": {
-          "type": "string",
-          "default": "**generated**,**config**,**dto**",
-          "description": "Comma-separated patterns to exclude from analysis"
-        },
         "javaCallHierarchy.javaPath": {
           "type": "string",
           "default": "",

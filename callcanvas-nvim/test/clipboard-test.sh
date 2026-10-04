@@ -44,26 +44,46 @@ fi
 
 printf '\n=== :CallCanvas under a pty — the URL must reach the clipboard\n'
 
-# Quit as soon as the URL has arrived (vim.wait keeps pumping the event loop, so
-# the vim.system callback still runs) instead of guessing a fixed delay — the
-# analysis time depends on the project's configured depth.
-# depth=1 keeps this test about the clipboard, not about analysis size.
-TERM=xterm-256color timeout 300 script -q -c "nvim -u NONE \
-  --cmd 'set rtp+=$PLUGIN_DIR' \
-  -c 'lua require(\"callcanvas\").setup({ settings = { [\"javaCallHierarchy.depth\"] = 1 } })' \
-  -c 'edit $TARGET_FILE' \
-  -c 'call cursor($TARGET_LINE,1)' \
-  -c 'CallCanvas' \
-  -c 'lua vim.wait(240000, function() return require(\"callcanvas\").session().url ~= nil end, 500); vim.cmd(\"qa!\")'" \
-  "$WORK/pty.txt" >/dev/null 2>&1
-
-URL="$(python3 - "$WORK/pty.txt" <<'PY'
+# The host lives only as long as the Neovim that started it, so the URL is
+# checked while Neovim is still running: once the URL has arrived (vim.wait
+# keeps pumping the event loop, so the vim.system callback still runs) Neovim
+# waits for $WORK/checked, which this script creates after the HTTP check.
+# `script -f` flushes the pty output so the OSC 52 payload can be read meanwhile.
+decode_url() {
+    python3 - "$WORK/pty.txt" <<'PY'
 import base64, re, sys
-data = open(sys.argv[1], 'rb').read()
+try:
+    data = open(sys.argv[1], 'rb').read()
+except OSError:
+    data = b''
 found = re.findall(rb'\x1b]52;c;([A-Za-z0-9+/=]+)', data)
 print(base64.b64decode(found[-1]).decode() if found else '')
 PY
-)"
+}
+
+TERM=xterm-256color timeout 300 script -q -f -c "nvim -u NONE \
+  --cmd 'set rtp+=$PLUGIN_DIR' \
+  -c 'lua require(\"callcanvas\").setup({})' \
+  -c 'edit $TARGET_FILE' \
+  -c 'call cursor($TARGET_LINE,1)' \
+  -c 'CallCanvas' \
+  -c 'lua vim.wait(240000, function() return require(\"callcanvas\").session().url ~= nil end, 500); vim.wait(60000, function() return vim.uv.fs_stat(\"$WORK/checked\") ~= nil end, 200); vim.cmd(\"qa!\")'" \
+  "$WORK/pty.txt" </dev/null >/dev/null 2>&1 &
+NVIM_PTY=$!
+
+URL=""
+for _ in $(seq 1 600); do
+    URL="$(decode_url)"
+    [[ -n "$URL" ]] && break
+    kill -0 "$NVIM_PTY" 2>/dev/null || break
+    sleep 0.5
+done
+CODE=""
+if [[ -n "$URL" ]]; then
+    CODE="$(curl -s -o /dev/null -w '%{http_code}' "$URL")"
+fi
+touch "$WORK/checked"
+wait "$NVIM_PTY"
 
 if [[ -n "$URL" ]]; then
     ok "clipboard received: $URL"
@@ -86,7 +106,6 @@ else
 fi
 
 if [[ -n "$URL" ]]; then
-    CODE="$(curl -s -o /dev/null -w '%{http_code}' "$URL")"
     if [[ "$CODE" == "302" ]]; then
         ok "the clipboard URL unlocks the viewer (HTTP 302 -> /)"
     else

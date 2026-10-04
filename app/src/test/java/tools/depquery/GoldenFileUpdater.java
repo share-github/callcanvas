@@ -203,14 +203,6 @@ public class GoldenFileUpdater {
             command.add("--cpdir");
             command.add(resolvePaths(projectRoot, config.getString("cpdir")));
         }
-        if (config.has("exclude")) {
-            command.add("--exclude");
-            command.add(config.getString("exclude"));
-        }
-        if (config.has("include")) {
-            command.add("--include");
-            command.add(config.getString("include"));
-        }
         if (config.has("direction")) {
             command.add("--direction");
             command.add(config.getString("direction"));

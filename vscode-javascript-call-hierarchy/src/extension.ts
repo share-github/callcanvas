@@ -11,6 +11,9 @@ import { resolveFunctionAtLine, resolveSignaturesAtLines } from './functionResol
 import { createProgram, analyzeCallHierarchy, analyzeCallHierarchyBySignature } from './analyzer';
 import { formatAsCallCanvasJSON } from './callcanvasFormatter';
 
+/** Analysis depth with no limit (callees until they run out) */
+const UNLIMITED_DEPTH = -1;
+
 let outputChannel: vscode.OutputChannel;
 
 /** Cache project contexts for API calls */
@@ -152,8 +155,7 @@ export function activate(context: vscode.ExtensionContext): void {
         }): Promise<{ success: boolean; data?: CallCanvasJSON; error?: string; timing?: Array<{ phase: string; elapsedMs: number; detail?: string }> }> => {
             try {
                 const analysisDepth =
-                    params.depth ??
-                    vscode.workspace.getConfiguration('jsCallHierarchy').get<number>('depth', 5);
+                    params.depth ?? UNLIMITED_DEPTH;
                 log(`[API] analyzeMethod: ${params.methodSignature} (depth=${analysisDepth}, htmlPath=${params.htmlPath || 'auto'})`);
 
                 const perfEnabled = vscode.workspace.getConfiguration('callcanvas').get<boolean>('performanceLog', false);
@@ -366,8 +368,7 @@ async function exportCallCanvasInternal(): Promise<string | null> {
         programCache.delete(projectContext.rootDir);
 
         // Create fresh program (always re-create to reflect file changes)
-        const config = vscode.workspace.getConfiguration('jsCallHierarchy');
-        const maxDepth = config.get<number>('depth', 5);
+        const maxDepth = UNLIMITED_DEPTH;
 
         let t1 = 0;
         if (perfEnabled) { t1 = Date.now(); }

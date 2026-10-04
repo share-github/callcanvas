@@ -118,14 +118,13 @@ export function collectScriptsFromTemplateTree(
  * that include the target JS file (directly or via include chains).
  *
  * Search strategy:
- * 1. Immediate and parent directories (up to maxDepth levels)
- * 2. If a project root is found, also scan webapp-specific directories
+ * 1. Immediate and parent directories, up to the project root (or the filesystem root when there is none)
+ * 2. If a project root is found, also scan webapp-specific directories (all levels)
  *
  * Returns results sorted: same-directory first, then parent directories.
  */
 export function findAllHtmlsForJsFile(
-    targetJsPath: string,
-    maxDepth: number = 3
+    targetJsPath: string
 ): { htmlPath: string; scripts: ScriptReference[] }[] {
     const targetAbsolute = path.resolve(targetJsPath);
     let searchDir = path.dirname(targetAbsolute);
@@ -167,11 +166,13 @@ export function findAllHtmlsForJsFile(
 
     const extSet = new Set(TEMPLATE_EXTENSIONS);
     let currentDir = searchDir;
-    for (let depth = 0; depth < maxDepth && currentDir !== rootDir; depth++) {
+    while (currentDir !== rootDir) {
+        const atProjectRoot = projectRoot !== null && path.normalize(currentDir) === path.normalize(projectRoot);
         let entries: fs.Dirent[];
         try {
             entries = fs.readdirSync(currentDir, { withFileTypes: true });
         } catch {
+            if (atProjectRoot) { break; }
             currentDir = path.dirname(currentDir);
             continue;
         }
@@ -184,6 +185,7 @@ export function findAllHtmlsForJsFile(
             checkTemplate(tf);
         }
 
+        if (atProjectRoot) { break; }
         currentDir = path.dirname(currentDir);
     }
 
@@ -196,7 +198,7 @@ export function findAllHtmlsForJsFile(
         ].map(d => path.join(projectRoot, d)).filter(d => fs.existsSync(d));
 
         for (const webDir of webappScanDirs) {
-            const allTemplates = findAllTemplateFiles(webDir, 8);
+            const allTemplates = findAllTemplateFiles(webDir);
             for (const tf of allTemplates) {
                 checkTemplate(tf);
             }
@@ -212,9 +214,8 @@ export function findAllHtmlsForJsFile(
  * Returns the first matching template's script references.
  */
 export function findHtmlForJsFile(
-    targetJsPath: string,
-    maxDepth: number = 3
+    targetJsPath: string
 ): { htmlPath: string; scripts: ScriptReference[] } | null {
-    const results = findAllHtmlsForJsFile(targetJsPath, maxDepth);
+    const results = findAllHtmlsForJsFile(targetJsPath);
     return results.length > 0 ? results[0] : null;
 }

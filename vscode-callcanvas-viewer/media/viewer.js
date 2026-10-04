@@ -671,7 +671,7 @@ function mergeCallCanvasData(newData, sourceWindowDisplayName, sourceWindowId) {
             );
             if (existingWindow && existingWindow.visible === false) {
                 existingWindow.visible = true;
-                const el = document.getElementById(existingWindow.id);
+                const el = existingWindow.filtered === true ? null : document.getElementById(existingWindow.id);
                 if (el) {
                     el.style.display = '';
                 }
@@ -963,6 +963,10 @@ function buildSaveData() {
     if (hasCanvasGroups(currentData)) {
         payload.groups = currentData.groups;
     }
+    // Canvas filter (windows hidden on the canvas). `filtered` on the windows is derived, not saved.
+    if (hasCanvasFilters(currentData.filters)) {
+        payload.filters = normalizeCanvasFilters(currentData.filters);
+    }
     const meta = currentData.metadata;
     if (meta && typeof meta === 'object' && !Array.isArray(meta) && Object.keys(meta).length > 0) {
         payload.metadata = meta;
@@ -983,9 +987,10 @@ function saveData() {
 
 function resetLayout(afterRelayout) {
     if (!currentData) return;
-    
-    // Layout only visible windows
-    const visibleWindows = currentData.windows.filter(w => w.visible !== false);
+    refreshCanvasFilter();
+
+    // Layout only shown windows (focus / diff path filters and the canvas filter)
+    const visibleWindows = currentData.windows.filter(isWindowShown);
     const visibleIds = new Set(visibleWindows.map(w => w.id));
     const visibleConnections = (currentData.connections || []).filter(
         c => visibleIds.has(c.from) && visibleIds.has(c.to)
@@ -1161,7 +1166,7 @@ function initializeConnectionMode() {
     fullHeightButton.className = 'toolbar-button';
     fullHeightButton.title = '全てのウィンドウをコード全行分の高さに切り替え';
     if (currentData && currentData.windows.length > 0) {
-        const target = currentData.windows.filter(w => w.visible !== false && w.collapsed !== true);
+        const target = currentData.windows.filter(w => isWindowShown(w) && w.collapsed !== true);
         const allFullHeight = target.length > 0 && target.every(w => w.fullHeight === true);
         if (allFullHeight) {
             fullHeightButton.textContent = '↕ 通常表示';
@@ -1357,7 +1362,12 @@ function initializeConnectionMode() {
     ]);
     editMenu.classList.add('rightmost-menu');
 
+    // Canvas filter: items are rebuilt by updateCanvasFilterMenu (filters in effect and their counts)
+    const filterMenu = createDropdownMenu('フィルタ', []);
+    filterMenu.id = 'canvas-filter-menu';
+
     toolbar.appendChild(displayMenu);
+    toolbar.appendChild(filterMenu);
     if (!IS_EXPORT_MODE) {
         toolbar.appendChild(analyzeMenu);
         toolbar.appendChild(layoutMenu);
@@ -1366,6 +1376,7 @@ function initializeConnectionMode() {
     }
     toolbar.appendChild(selectionHint);
     document.body.insertBefore(toolbar, document.body.firstChild);
+    updateCanvasFilterMenu();
 
     // Breadcrumb bar（選択ウィンドウのパスを上部に表示）
     const breadcrumbBarEl = document.createElement('div');
@@ -1570,6 +1581,8 @@ function renderVisualization(data) {
     currentData._symbolKeys = currentData.symbolIndex
         ? Object.keys(currentData.symbolIndex).sort((a, b) => b.length - a.length)
         : [];
+    canvasFilterInputs = null;
+    refreshCanvasFilter();
 
     // Render windows via DocumentFragment (single DOM insertion)
     const windowFragment = document.createDocumentFragment();
@@ -1597,6 +1610,8 @@ function renderVisualization(data) {
 
 function updateArrows() {
     if (!currentData) return;
+    // Windows / connections changed (merge, delete, connect): the windows the filter hides may change too
+    refreshCanvasFilter();
 
     const container = document.querySelector('.container');
 
@@ -1937,7 +1952,7 @@ function toggleAllFullHeight() {
 
     // Determine target windows: visible and not collapsed
     const targetWindows = currentData.windows.filter(w =>
-        w.visible !== false && w.collapsed !== true
+        isWindowShown(w) && w.collapsed !== true
     );
 
     if (targetWindows.length === 0) return;
@@ -2282,6 +2297,7 @@ function selectWindow(windowId, addToSelection = false, fromRowClick = false) {
 function selectAll() {
     if (!currentData) return;
     currentData.windows.forEach(w => {
+        if (w.filtered === true) return; // hidden by the canvas filter: not selectable (nor deletable unseen)
         selectedWindows.add(w.id);
         const el = document.getElementById(w.id);
         if (el) el.classList.add('selected');
@@ -2898,6 +2914,38 @@ function showTitleContextMenu(e, titleBar, windowData) {
     menu.appendChild(copyClassMethodItem);
     menu.appendChild(copyRepoPathItem);
     menu.appendChild(copyMethodRefItem);
+
+    // Canvas filter: hide this class (file) / package (directory)
+    const classKey = canvasFilterClassKey(windowData?.filePath || '');
+    if (classKey) {
+        const isJava = /\.java$/.test(classKey);
+        const packageKey = canvasFilterPackageKey(classKey);
+        const separator = document.createElement('div');
+        separator.className = 'jump-popup-separator';
+        menu.appendChild(separator);
+        const createFilterMenuItem = (label, onSelect) => {
+            const item = document.createElement('div');
+            item.className = 'jump-popup-item';
+            item.textContent = label;
+            item.tabIndex = 0;
+            const run = () => { removeTitleContextMenu(); onSelect(); };
+            item.addEventListener('mouseenter', () => item.focus());
+            item.addEventListener('click', (evt) => { evt.stopPropagation(); run(); });
+            item.addEventListener('keydown', (evt) => {
+                if (evt.key === 'Enter') { evt.preventDefault(); run(); }
+                else if (evt.key === 'Escape') { evt.preventDefault(); removeTitleContextMenu(); titleBar.focus(); }
+            });
+            return item;
+        };
+        menu.appendChild(createFilterMenuItem(
+            `${isJava ? 'このクラスを隠す' : 'このファイルを隠す'}（${canvasFilterLabel('class', classKey)}）`,
+            () => addCanvasFilterEntry('classes', classKey)));
+        if (packageKey) {
+            menu.appendChild(createFilterMenuItem(
+                `${isJava ? 'このパッケージを隠す' : 'このディレクトリを隠す'}（${canvasFilterLabel('package', packageKey)}）`,
+                () => addCanvasFilterEntry('packages', packageKey)));
+        }
+    }
     document.body.appendChild(menu);
     copyClassMethodItem.focus();
 
@@ -3041,8 +3089,14 @@ function removeCommentBubble(windowId, lineNumber, diffType) {
 
 // Jump to a window by ID
 function jumpToWindow(windowId, skipHistory = false, focusLine = null, step = null) {
-    // visible:false の場合は表示を復元してレイアウト再計算
     const windowData = currentData.windows.find(w => w.id === windowId);
+    // キャンバスのフィルタで隠したウィンドウには移らない（隠したことを知らせる）
+    if (windowData && windowData.filtered === true) {
+        showToast(`フィルタで非表示: ${windowData.displayName || windowId}`, 'warning');
+        if (step && typeof step.done === 'function') step.done();
+        return;
+    }
+    // visible:false の場合は表示を復元してレイアウト再計算
     if (windowData && windowData.visible === false) {
         windowData.visible = true;
         const el = document.getElementById(windowId);
@@ -3163,12 +3217,274 @@ function jumpBack() {
     }, 100);
 }
 
+// ========== Canvas filter (hide windows on the canvas) ==========
+// The analysis has no silent limits; noise is hidden here by the person, on purpose. `data.filters` =
+// {accessors: bool, classes: [filePath], packages: [directory]} is saved per canvas. A window matching a filter
+// is hidden together with the windows that only it leads to (still shown when reached another way).
+// Hidden windows carry the transient `filtered` flag (not saved); `visible` stays the focus / diff path filters'.
+
+/** Window is drawn: not hidden by the focus / diff path filters (`visible`) nor by the canvas filter (`filtered`) */
+function isWindowShown(w) {
+    return !!w && w.visible !== false && w.filtered !== true;
+}
+
+/** `{accessors, classes, packages}` with defaults (sorted, no duplicates) */
+function normalizeCanvasFilters(filters) {
+    const f = filters && typeof filters === 'object' ? filters : {};
+    const list = v => Array.from(new Set((Array.isArray(v) ? v : []).filter(s => typeof s === 'string' && s))).sort();
+    return { accessors: f.accessors === true, classes: list(f.classes), packages: list(f.packages) };
+}
+
+function hasCanvasFilters(filters) {
+    const f = normalizeCanvasFilters(filters);
+    return f.accessors || f.classes.length > 0 || f.packages.length > 0;
+}
+
+/** Class key of a window: its file path with forward slashes */
+function canvasFilterClassKey(filePath) {
+    return typeof filePath === 'string' ? filePath.split('\\').join('/') : '';
+}
+
+/** Package key of a window: the directory of its file ('' for a file at the root) */
+function canvasFilterPackageKey(filePath) {
+    const p = canvasFilterClassKey(filePath);
+    const i = p.lastIndexOf('/');
+    return i > 0 ? p.slice(0, i) : '';
+}
+
+/** Java source path → FQN of the class / package (`src/main/java/` etc. stripped); null for other files */
+function javaNameOfPath(path, isPackage) {
+    const p = canvasFilterClassKey(path);
+    if (!isPackage && !/\.java$/.test(p)) return null;
+    const m = p.match(/(?:^|\/)src\/[^/]+\/java\/(.*)$/);
+    const rest = m ? m[1] : null;
+    if (rest === null) return null;
+    return rest.replace(/\.java$/, '').split('/').filter(Boolean).join('.');
+}
+
+/** Label of a filter entry: Java class / package FQN, otherwise the path */
+function canvasFilterLabel(kind, key) {
+    const javaName = kind === 'package'
+        ? (/(?:^|\/)src\/[^/]+\/java(\/|$)/.test(key) ? javaNameOfPath(key, true) : null)
+        : javaNameOfPath(key, false);
+    return javaName !== null && javaName !== '' ? javaName : key;
+}
+
+/** Source lines of a window (pre-diff code; removed diff lines excluded) */
+function canvasFilterCodeText(w) {
+    const code = w && (w._originalCode || w.code);
+    if (typeof code === 'string') return code;
+    if (!Array.isArray(code)) return '';
+    return code.filter(l => l && l.diffType !== 'removed').map(l => typeof l.content === 'string' ? l.content : '').join('\n');
+}
+
+/**
+ * getter / setter: named get* / is* whose body only returns a field (`return x;` / `return this.x;`),
+ * or set* whose body only assigns one (`this.x = x;` / `x = v;`). Comments are ignored.
+ */
+function isAccessorWindow(w) {
+    const nameMatch = extractMethodName((w && w.displayName) || '').match(/^[A-Za-z_$][\w$]*/);
+    const name = nameMatch ? nameMatch[0] : '';
+    const kind = /^(get|is)[A-Z_$]/.test(name) ? 'get' : (/^set[A-Z_$]/.test(name) ? 'set' : null);
+    if (!kind) return false;
+    const text = canvasFilterCodeText(w).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+    // The body starts at the first `{` after the parameter list (annotations before it may contain braces)
+    const at = text.search(new RegExp('\\b' + name + '\\s*\\('));
+    if (at < 0) return false;
+    let depth = 0;
+    let i = text.indexOf('(', at);
+    for (; i < text.length; i++) {
+        if (text[i] === '(') depth++;
+        else if (text[i] === ')' && --depth === 0) break;
+    }
+    const open = text.indexOf('{', i);
+    const close = text.lastIndexOf('}');
+    if (i >= text.length || open < 0 || close <= open) return false;
+    const body = text.slice(open + 1, close).trim();
+    return kind === 'get'
+        ? /^return\s+(this\.)?[A-Za-z_$][\w$]*\s*;?$/.test(body)
+        : /^(this\.)?[A-Za-z_$][\w$]*\s*=\s*[A-Za-z_$][\w$]*\s*;?$/.test(body);
+}
+
+/**
+ * Windows the canvas filter hides.
+ * matched = windows a filter matches; hidden = matched + windows no longer reached from a root (window with no
+ * incoming connection) once the matched windows are cut out — reached another way they stay. Windows that no
+ * root reached in the first place (a cycle with no entry) are hidden only when matched.
+ * @returns {{hidden: Set, matched: Set, counts: {accessors: number, classes: Object, packages: Object}}}
+ */
+function computeCanvasFilter(data) {
+    const f = normalizeCanvasFilters(data && data.filters);
+    const windows = (data && Array.isArray(data.windows)) ? data.windows : [];
+    const counts = { accessors: 0, classes: {}, packages: {} };
+    f.classes.forEach(k => { counts.classes[k] = 0; });
+    f.packages.forEach(k => { counts.packages[k] = 0; });
+    const matched = new Set();
+    for (const w of windows) {
+        if (!w || !w.id) continue;
+        const cls = canvasFilterClassKey(w.filePath);
+        const pkg = canvasFilterPackageKey(w.filePath);
+        let hit = false;
+        if (f.accessors && isAccessorWindow(w)) { counts.accessors++; hit = true; }
+        if (cls && Object.prototype.hasOwnProperty.call(counts.classes, cls)) { counts.classes[cls]++; hit = true; }
+        if (pkg && Object.prototype.hasOwnProperty.call(counts.packages, pkg)) { counts.packages[pkg]++; hit = true; }
+        if (hit) matched.add(w.id);
+    }
+    if (matched.size === 0) return { hidden: matched, matched, counts };
+
+    const ids = new Set(windows.filter(w => w && w.id).map(w => w.id));
+    const children = new Map();
+    const hasIncoming = new Set();
+    for (const c of ((data && Array.isArray(data.connections)) ? data.connections : [])) {
+        if (!c || c.from === c.to || !ids.has(c.from) || !ids.has(c.to)) continue;
+        if (!children.has(c.from)) children.set(c.from, []);
+        children.get(c.from).push(c.to);
+        hasIncoming.add(c.to);
+    }
+    const reach = (avoid) => {
+        const seen = new Set();
+        const stack = [];
+        ids.forEach(id => { if (!hasIncoming.has(id) && !avoid.has(id)) stack.push(id); });
+        while (stack.length) {
+            const u = stack.pop();
+            if (seen.has(u)) continue;
+            seen.add(u);
+            for (const v of children.get(u) || []) if (!avoid.has(v) && !seen.has(v)) stack.push(v);
+        }
+        return seen;
+    };
+    const before = reach(new Set());
+    const after = reach(matched);
+    const hidden = new Set(matched);
+    before.forEach(id => { if (!after.has(id)) hidden.add(id); });
+    return { hidden, matched, counts };
+}
+
+let canvasFilterState = null; // last computeCanvasFilter(currentData) result
+let canvasFilterInputs = null; // what it was computed from (skip recomputing when nothing changed)
+
+/**
+ * Recompute which windows the canvas filter hides and apply it to the DOM (display, selection, menu).
+ * Cheap when the windows / connections / filters did not change (called from updateArrows).
+ */
+function refreshCanvasFilter() {
+    if (!currentData) return;
+    const conns = currentData.connections || [];
+    const inputs = [currentData.windows, currentData.windows.length, conns, conns.length,
+        JSON.stringify(normalizeCanvasFilters(currentData.filters))];
+    if (canvasFilterInputs && canvasFilterState && inputs.every((v, i) => v === canvasFilterInputs[i])) return;
+    canvasFilterInputs = inputs;
+    const result = computeCanvasFilter(currentData);
+    currentData.windows.forEach(w => {
+        const hide = result.hidden.has(w.id);
+        if ((w.filtered === true) === hide) return;
+        if (hide) w.filtered = true; else delete w.filtered;
+        const el = document.getElementById(w.id);
+        if (el) el.style.display = isWindowShown(w) ? '' : 'none';
+        if (hide && selectedWindows.has(w.id)) {
+            selectedWindows.delete(w.id);
+            if (el) el.classList.remove('selected');
+            updateDeleteButtonState();
+        }
+    });
+    canvasFilterState = result;
+    updateCanvasFilterMenu();
+}
+
+/** Change the canvas filter, then re-layout (and save) */
+function setCanvasFilters(next) {
+    if (!currentData) return;
+    const f = normalizeCanvasFilters(next);
+    if (hasCanvasFilters(f)) currentData.filters = f; else delete currentData.filters;
+    refreshCanvasFilter();
+    resetLayout();
+}
+
+function toggleCanvasFilterAccessors() {
+    const f = normalizeCanvasFilters(currentData && currentData.filters);
+    f.accessors = !f.accessors;
+    setCanvasFilters(f);
+}
+
+/** kind: 'classes' | 'packages' */
+function addCanvasFilterEntry(kind, key) {
+    if (!currentData || !key) return;
+    const f = normalizeCanvasFilters(currentData.filters);
+    if (f[kind].includes(key)) return;
+    f[kind].push(key);
+    setCanvasFilters(f);
+}
+
+function removeCanvasFilterEntry(kind, key) {
+    if (!currentData) return;
+    const f = normalizeCanvasFilters(currentData.filters);
+    f[kind] = f[kind].filter(k => k !== key);
+    setCanvasFilters(f);
+}
+
+/** Toolbar "フィルタ" menu: the filters in effect, how many windows each hides, and how to remove them */
+function updateCanvasFilterMenu() {
+    const dropdown = document.getElementById('canvas-filter-menu');
+    if (!dropdown) return;
+    const button = dropdown.querySelector('.toolbar-dropdown-button');
+    const inner = dropdown.querySelector('.toolbar-dropdown-menu-inner');
+    const f = normalizeCanvasFilters(currentData && currentData.filters);
+    const state = canvasFilterState || { hidden: new Set(), matched: new Set(), counts: { accessors: 0, classes: {}, packages: {} } };
+    const hiddenCount = state.hidden.size;
+    // The hidden count is always on the toolbar: hiding must not go unnoticed
+    button.textContent = hiddenCount > 0 ? `フィルタ（非表示 ${hiddenCount}）` : 'フィルタ';
+    button.classList.toggle('active', hiddenCount > 0);
+    button.title = hiddenCount > 0
+        ? `フィルタで ${hiddenCount} 件のウィンドウを非表示（一致 ${state.matched.size} 件・その先だけの呼び出し先 ${hiddenCount - state.matched.size} 件）`
+        : 'キャンバス上でウィンドウを非表示にする';
+
+    inner.innerHTML = '';
+    const addItem = (label, title, onClick, disabled) => {
+        const item = document.createElement('button');
+        item.className = 'toolbar-dropdown-item';
+        item.textContent = label;
+        item.title = title || '';
+        if (disabled) item.disabled = true;
+        if (onClick) {
+            item.addEventListener('click', function() {
+                onClick();
+                dropdown.classList.add('closed');
+            });
+        }
+        inner.appendChild(item);
+    };
+    const addSeparator = () => {
+        const sep = document.createElement('div');
+        sep.className = 'toolbar-dropdown-separator';
+        inner.appendChild(sep);
+    };
+
+    addItem(`${f.accessors ? '☑' : '☐'} getter/setter を隠す${f.accessors ? `（${state.counts.accessors} 件）` : ''}`,
+        'フィールドを返すだけの get*/is* と、代入するだけの set* を隠す', () => toggleCanvasFilterAccessors());
+    addSeparator();
+    const entries = [
+        ...f.classes.map(key => ({ kind: 'classes', key, label: canvasFilterLabel('class', key), count: state.counts.classes[key] || 0 })),
+        ...f.packages.map(key => ({ kind: 'packages', key, label: canvasFilterLabel('package', key), count: state.counts.packages[key] || 0 }))
+    ];
+    if (entries.length === 0) {
+        addItem('クラス・パッケージはタイトルバーの右クリックで隠せます', '', null, true);
+    }
+    entries.forEach(e => {
+        const what = e.kind === 'classes' ? 'クラス' : 'パッケージ';
+        addItem(`✕ ${what} ${e.label}（${e.count} 件）`, `${e.key} の非表示を解除`, () => removeCanvasFilterEntry(e.kind, e.key));
+    });
+    if (hasCanvasFilters(f)) {
+        addSeparator();
+        addItem(`すべて解除${hiddenCount > 0 ? `（${hiddenCount} 件を表示）` : ''}`, 'フィルタをすべて解除する', () => setCanvasFilters({}));
+    }
+}
+
 // ========== Step navigation (← / →) ==========
 // Walk the canvas in execution order like a debugger's step into: rows top to bottom; on a row with calls,
 // enter each callee in execution order (callEndLine, callEndCol), then land back on the call row.
 // Static: both branches of an if are walked, loops once. Blank / comment / removed-diff / nested-omit card
-// rows are not steps. Every window is reachable: roots (no incoming connection) in screen order (group layout),
-// then windows no earlier start reaches. State = start index + call stack; computed lazily per key press.
+// rows are not steps; windows the canvas filter hides are skipped. Every shown window is reachable: roots
+// (no incoming connection) in screen order (group layout), then windows no earlier start reaches. State = start index + call stack; computed lazily per key press.
 
 /**
  * Steps of each window and the order of starts.
@@ -3176,7 +3492,9 @@ function jumpBack() {
  * a multi-line call (callLine..callEndLine) absorbs the rows it spans and every call starting in them.
  */
 function buildStepModel(data) {
-    const windows = (data && Array.isArray(data.windows)) ? data.windows : [];
+    // Windows the canvas filter hides are not steps (their calls are not entered)
+    const filterHidden = computeCanvasFilter(data).hidden;
+    const windows = ((data && Array.isArray(data.windows)) ? data.windows : []).filter(w => !filterHidden.has(w.id));
     const conns = (data && Array.isArray(data.connections)) ? data.connections : [];
     const exists = new Set(windows.map(w => w.id));
     const groups = new Map();
@@ -3467,7 +3785,7 @@ function focusStepRow(pos, fromWindowId, seq) {
     // Same window as the previous step and no jump in flight → like ↑ / ↓. Otherwise like the call-target jump;
     // a later step supersedes this jump's delayed focus (key repeat must not let an old jump steal the focus).
     const sameWindow = fromWindowId === pos.windowId && !stepJumpPending
-        && windowData.visible !== false && windowData.collapsed !== true;
+        && isWindowShown(windowData) && windowData.collapsed !== true;
     const target = sameWindow ? findStepRow(windowElement, pos.line) : null;
     if (!target) {
         stepJumpPending = seq;
@@ -4345,7 +4663,7 @@ function isWindowInViewport(windowData, buffer = VIEWPORT_BUFFER_PX) {
 function renderViewportWindows() {
     if (!currentData) return;
     currentData.windows.forEach(windowData => {
-        if (windowData.visible === false) return;
+        if (!isWindowShown(windowData)) return;
         const windowElement = document.getElementById(windowData.id);
         if (!windowElement) return;
         const codeArea = windowElement.querySelector('.code-area');
@@ -4947,8 +5265,8 @@ function initializeDragSelection() {
 function relayoutWindows() {
     if (!currentData || currentData.windows.length === 0) return;
 
-    // Filter only visible windows
-    const visibleWindows = currentData.windows.filter(w => w.visible !== false);
+    // Filter only shown windows
+    const visibleWindows = currentData.windows.filter(isWindowShown);
     if (visibleWindows.length === 0) return;
 
     if (hasCanvasGroups(currentData)) {
@@ -5820,7 +6138,7 @@ function layoutGroupedWindows(windows, connections, groups) {
  */
 function computeGroupFrames(groups, windows) {
     const M = groupLayoutMetrics();
-    const visible = (windows || []).filter(w => w.visible !== false && w.position);
+    const visible = (windows || []).filter(w => isWindowShown(w) && w.position);
     const plan = buildGroupLayoutPlan(groups, visible);
     const union = (a, b) => !a ? b : {
         left: Math.min(a.left, b.left), top: Math.min(a.top, b.top),
@@ -6229,8 +6547,8 @@ function createWindow(windowData) {
     windowDiv.style.width = pos.width + 'px';
     windowDiv.style.height = pos.height + 'px';
     
-    // Apply visible state
-    if (windowData.visible === false) {
+    // Apply visible state (focus / diff path filters and the canvas filter)
+    if (!isWindowShown(windowData)) {
         windowDiv.style.display = 'none';
     }
 
@@ -7069,8 +7387,8 @@ function renderArrows(data, container, noAnimation = false) {
 
         if (!fromWindow || !toWindow) return;
 
-        // Skip if either window is not visible (focus filter applied)
-        if (fromWindow.visible === false || toWindow.visible === false) return;
+        // Skip if either window is not shown (focus filter / canvas filter applied)
+        if (!isWindowShown(fromWindow) || !isWindowShown(toWindow)) return;
 
         // Self-reference (recursive call) - draw a loop arrow
         const svg = conn.from === conn.to
