@@ -1,0 +1,62 @@
+[
+  {
+    "label": "focus",
+    "input": {
+      "value": "focus"
+    },
+    "expected": {
+      "mode": "focus",
+      "menuLabel": "💬 コメントを常に表示"
+    }
+  },
+  {
+    "label": "always",
+    "input": {
+      "value": "always"
+    },
+    "expected": {
+      "mode": "always",
+      "menuLabel": "💬 コメントをフォーカス行のみ表示"
+    }
+  },
+  {
+    "label": "未設定は always",
+    "input": {
+      "value": null
+    },
+    "expected": {
+      "mode": "always",
+      "menuLabel": "💬 コメントをフォーカス行のみ表示"
+    }
+  },
+  {
+    "label": "不正値は always",
+    "input": {
+      "value": "bogus"
+    },
+    "expected": {
+      "mode": "always",
+      "menuLabel": "💬 コメントをフォーカス行のみ表示"
+    }
+  },
+  {
+    "label": "大文字は不正値",
+    "input": {
+      "value": "FOCUS"
+    },
+    "expected": {
+      "mode": "always",
+      "menuLabel": "💬 コメントをフォーカス行のみ表示"
+    }
+  },
+  {
+    "label": "文字列以外は always",
+    "input": {
+      "value": 1
+    },
+    "expected": {
+      "mode": "always",
+      "menuLabel": "💬 コメントをフォーカス行のみ表示"
+    }
+  }
+]

@@ -118,5 +118,77 @@
       "query": "(\"hoge\",\"foo\")"
     },
     "expected": "<span class=\"hljs-string\"><mark class=\"search-text-highlight\">(\"hoge\",</mark></span><span class=\"hljs-string\"><mark class=\"search-text-highlight\">\"foo\")</mark></span>"
+  },
+  {
+    "label": "Escaped entity - query with double quotes matches &quot;",
+    "input": {
+      "html": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);",
+      "query": "\"id\""
+    },
+    "expected": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\"><mark class=\"search-text-highlight\">&quot;id&quot;</mark></span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);"
+  },
+  {
+    "label": "Escaped entity - query with < matches &lt;",
+    "input": {
+      "html": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);",
+      "query": "a < b"
+    },
+    "expected": "<span class=\"hljs-keyword\">if</span> (<mark class=\"search-text-highlight\">a &lt; b</mark> &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);"
+  },
+  {
+    "label": "Escaped entity - query && matches &amp;&amp;",
+    "input": {
+      "html": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);",
+      "query": "&&"
+    },
+    "expected": "<span class=\"hljs-keyword\">if</span> (a &lt; b <mark class=\"search-text-highlight\">&amp;&amp;</mark> name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);"
+  },
+  {
+    "label": "Escaped entity - numeric &#x27; matches single quote",
+    "input": {
+      "html": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);",
+      "query": "'x'"
+    },
+    "expected": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\"><mark class=\"search-text-highlight\">&#x27;x&#x27;</mark></span>);"
+  },
+  {
+    "label": "Escaped entity - match across tags includes entities",
+    "input": {
+      "html": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);",
+      "query": "equals(\"id\")"
+    },
+    "expected": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.<mark class=\"search-text-highlight\">equals(</mark><span class=\"hljs-string\"><mark class=\"search-text-highlight\">&quot;id&quot;</mark></span><mark class=\"search-text-highlight\">)</mark>) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);"
+  },
+  {
+    "label": "Escaped entity - query 'lt' does not match inside &lt;",
+    "input": {
+      "html": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);",
+      "query": "lt"
+    },
+    "expected": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);"
+  },
+  {
+    "label": "Escaped entity - query 'quot' does not match inside &quot;",
+    "input": {
+      "html": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);",
+      "query": "quot"
+    },
+    "expected": "<span class=\"hljs-keyword\">if</span> (a &lt; b &amp;&amp; name.equals(<span class=\"hljs-string\">&quot;id&quot;</span>)) log(<span class=\"hljs-string\">&#x27;x&#x27;</span>);"
+  },
+  {
+    "label": "Escaped entity - decimal &#39; and generics",
+    "input": {
+      "html": "List&lt;String&gt; s = &#39;a&#39;;",
+      "query": "<String> s = 'a"
+    },
+    "expected": "List<mark class=\"search-text-highlight\">&lt;String&gt; s = &#39;a</mark>&#39;;"
+  },
+  {
+    "label": "Unknown entity-like text is matched literally",
+    "input": {
+      "html": "a &foo; b",
+      "query": "&foo;"
+    },
+    "expected": "a <mark class=\"search-text-highlight\">&foo;</mark> b"
   }
 ]

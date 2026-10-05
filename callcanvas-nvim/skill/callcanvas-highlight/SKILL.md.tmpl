@@ -1,0 +1,86 @@
+---
+name: callcanvas-highlight
+description: Highlight (mark) or un-highlight lines on a CallCanvas canvas — the call-hierarchy / change-set diagram the user opened in the browser from Neovim (:CallCanvas / :CallCanvasChangeSet, <leader>vv / <leader>vc). Use when asked to highlight, mark or point out lines / the important part / where something happens "on the canvas" / "in callcanvas", or to clear such highlights.
+---
+
+# CallCanvas: highlight lines on a canvas
+
+A canvas is a JSON file in the user's project that the browser viewer renders as code windows
+(one window = one method or file excerpt). A highlighted line gets a colored background, exactly
+like a line the user highlights in the viewer. The viewer's "🎯 ハイライト経路のみ" (show only the paths
+to highlighted windows) and "🔍 ハイライト展開" (expand only highlighted windows) work on these
+highlights, so highlighting is how you point the user at the lines that matter.
+Lines are addressed by **source file + line number**; you never edit the JSON yourself.
+
+The CLI below works without a running viewer. It writes the canvas JSON directly; the user sees
+the highlights after **reloading the browser tab** — tell them so when you are done.
+
+```
+CALLCANVAS = {{CALLCANVAS}}
+```
+
+Run every command from the project (repository) directory, or pass `--root <dir>`.
+
+## 1. Find the canvas and the lines it shows
+
+```bash
+{{CALLCANVAS}} canvases
+```
+
+Lists the canvases, newest first (`open,latest` = the one the browser is showing now), and for
+each window: `id  file:startLine-endLine  displayName`, plus `(added …; removed …)` lines on a
+change-set canvas, the number of comments and the lines already highlighted (`highlights: …`).
+`--json` gives the same as data. Unless the user names a canvas, use the first one (the default
+of `highlight`), and from then on pass it as `--canvas <path>` to every `highlight`: without a
+running viewer the default is the most recently written canvas, which your own writes can change.
+
+Only lines inside a window's range can be highlighted. Read the source file to choose the lines —
+the canvas shows the same lines.
+
+## 2. Highlight lines
+
+One line, or a range (inclusive):
+
+```bash
+{{CALLCANVAS}} highlight --file src/main/java/com/example/OrderService.java --line 42
+{{CALLCANVAS}} highlight --file src/main/java/com/example/OrderService.java --line 42-45
+```
+
+Several at once (preferred — one write): write a JSON array to a temp file
+
+```json
+[
+  {"file": "src/main/java/com/example/OrderService.java", "line": 42},
+  {"file": "src/main/java/com/example/PaymentService.java", "line": "57-60"}
+]
+```
+
+```bash
+{{CALLCANVAS}} highlight --batch /tmp/callcanvas-highlights.json
+```
+
+- `file`: path relative to the project, or absolute; a unique tail like `OrderService.java` also works.
+- The highlight goes to **every** window showing that line; add `--window <id>` (or `"window"` in the
+  batch) to pick one.
+- Highlighting is idempotent: a line that already is highlighted stays so (`already highlighted`).
+- Change-set canvases: an **added** line can be highlighted by its (new) line number, but the viewer
+  draws it in the diff color while the diff is shown (the output says so) — prefer a comment
+  (callcanvas-comment skill) there. A **removed** line of a diff is not part of the window's code and
+  cannot be highlighted (FAILED; comment it instead). Windows marked `deleted content` (a deleted
+  method or file) show the old file: highlight their lines with `--diff removed` and the old line number.
+- Un-highlight: the same arguments with `--remove`. Highlights the user made are indistinguishable
+  from yours: remove only lines you highlighted (or that the user asked you to clear) — check
+  `canvases` first.
+- Exit code 1 + `FAILED file:line — reason` for lines that are not on the canvas; the others are
+  still written. Fix the line numbers from the reason and retry only the failed ones.
+
+## Choosing lines
+
+- Highlight few lines: the key call, the condition, the place the bug is — not whole methods.
+- When you also explain why, add a line comment on the same line (callcanvas-comment skill).
+
+## Notes
+
+- Do not edit the canvas JSON with file-editing tools; use the CLI (it keeps the format the viewer reads).
+- A browser tab that was open before you wrote must be reloaded **before** the user edits anything
+  in it; otherwise its next save writes back the old state and your highlights are lost.

@@ -101,6 +101,16 @@ const testRegistry = {
         args: (input) => [input],
     },
     // 変更集合キャンバスの合成（src/changeSet.ts）。Java の解析結果はモックで与える
+    // 集合キャンバス（渡されたファイル・行を 1 枚に。解析結果・include 辺・内容はモック）
+    'collection-compose': {
+        fn: (input) => require(path.join(helpersDir, 'collection.js')).compose(input),
+        args: (input) => [input],
+        clone: true,
+    },
+    'collection-helpers': {
+        fn: (input) => require(path.join(helpersDir, 'collection.js')).helpers(input),
+        args: (input) => [input],
+    },
     'change-set-compose': {
         fn: (input) => require(path.join(helpersDir, 'change-set.js')).composeAndCheck(input),
         args: (input) => [input],
@@ -184,13 +194,27 @@ const testRegistry = {
         // findPathWindows returns a Set — convert to sorted array for comparison
         postProcess: (result) => [...result].sort(),
     },
+    'calc-full-height-window-height': {
+        // commentDisplay null → undefined (the canvas default; no currentData in the sandbox = "always")
+        fn: wv.calcFullHeightWindowHeight,
+        args: (input) => [input.windowData, input.commentDisplay === null ? undefined : input.commentDisplay],
+    },
+    'comment-display': {
+        // mode (normalizeCommentDisplay) and the 表示 menu item's label (the mode it switches to)
+        fn: (value) => ({ mode: wv.normalizeCommentDisplay(value), menuLabel: wv.commentDisplayMenuLabel(value) }),
+        args: (input) => [input.value],
+    },
+    'find-commented-window-ids': {
+        fn: wv.findCommentedWindowIds,
+        args: (input) => [input.windows],
+    },
     'find-connections-at-line': {
         fn: wv.findConnectionsAtLine,
         args: (input) => [input.currentData, input.windowId, input.lineNumber, input.omitEndLine],
     },
     'collect-call-origin-line-keys': {
         fn: wv.collectCallOriginLineKeys,
-        args: (input) => [input.currentData],
+        args: (input) => [input.currentData, input.windowId],
         postProcess: (result) => [...result].sort(),
     },
     'get-window-text': {

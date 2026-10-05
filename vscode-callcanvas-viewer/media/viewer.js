@@ -56,15 +56,20 @@ function getCommentHeightInLines(windowData) {
     return total;
 }
 
-/** Total pixel height of all comment bubbles (matches .line-comment-bubble CSS). */
-function getCommentHeightPx(windowData) {
+/**
+ * Pixel height of the comment bubbles shown (matches .line-comment-bubble CSS): all of them, or in the
+ * "focus" comment display only one at a time — the tallest, so any focused row's comment fits.
+ */
+function getCommentHeightPx(windowData, commentDisplay) {
     if (!Array.isArray(windowData.code)) return 0;
+    const focusOnly = normalizeCommentDisplay(commentDisplay) === 'focus';
     let total = 0;
     for (const line of windowData.code) {
         if (line.comment && typeof line.comment === 'string') {
             const newlines = (line.comment.match(new RegExp(String.fromCharCode(10), 'g')) || []).length;
             const textLines = 1 + newlines;
-            total += COMMENT_BUBBLE_CHROME_PX + textLines * COMMENT_LINE_HEIGHT_PX;
+            const px = COMMENT_BUBBLE_CHROME_PX + textLines * COMMENT_LINE_HEIGHT_PX;
+            total = focusOnly ? Math.max(total, px) : total + px;
         }
     }
     return total;
@@ -74,10 +79,15 @@ function getEffectiveLineCountForFullHeight(windowData) {
     return getLineCount(windowData) + getCommentHeightInLines(windowData);
 }
 
-/** Full-height window size using code lines (20px) + comment bubbles (actual px). Avoids excess bottom margin. */
-function calcFullHeightWindowHeight(windowData) {
+/**
+ * Full-height window size using code lines (20px) + comment bubbles (actual px). Avoids excess bottom margin.
+ * `commentDisplay` defaults to the canvas's (currentData.commentDisplay): the layout code calls this with the window only.
+ */
+function calcFullHeightWindowHeight(windowData, commentDisplay) {
+    const mode = commentDisplay !== undefined ? commentDisplay
+        : (typeof currentData !== 'undefined' && currentData ? currentData.commentDisplay : undefined);
     const codeLines = getLineCount(windowData);
-    const commentPx = getCommentHeightPx(windowData);
+    const commentPx = getCommentHeightPx(windowData, mode);
     const raw = TITLE_BAR_HEIGHT + CONTENT_PADDING + (codeLines * LINE_HEIGHT) + commentPx + BOTTOM_BUFFER;
     return Math.max(SETTINGS.minWindowHeight, raw);
 }
@@ -178,6 +188,36 @@ let currentCoverage = null;
 
 // ---- Viewport-based content virtualization ----
 const VIEWPORT_BUFFER_PX = 800;
+/**
+ * A rendered window this far outside the viewport gets its code dropped (rendered again when it comes back):
+ * otherwise every window ever scrolled past stays in the DOM and a large canvas gets slow after looking around.
+ * Well beyond VIEWPORT_BUFFER_PX so that scrolling back and forth does not render the same windows again and again.
+ */
+const VIEWPORT_UNMOUNT_PX = 3 * VIEWPORT_BUFFER_PX;
+/** True while renderVisualization builds the windows: their code is rendered after the layout (renderViewportWindows). */
+let deferCodeRender = false;
+
+/** createWindow without rendering the code (the caller lays the windows out, then renderViewportWindows renders what is in view). */
+function createWindowDeferred(windowData) {
+    deferCodeRender = true;
+    try {
+        return createWindow(windowData);
+    } finally {
+        deferCodeRender = false;
+    }
+}
+
+/**
+ * Replace every window element (positions changed): built off-document and inserted once, code rendered later
+ * for the windows in view. Building them in the document one by one made every createWindow force a layout
+ * (it reads the scroll position) — a second per window on a large canvas.
+ */
+function rebuildAllWindowElements(container) {
+    const fragment = document.createDocumentFragment();
+    currentData.windows.forEach(w => fragment.appendChild(createWindowDeferred(w)));
+    container.innerHTML = '';
+    container.appendChild(fragment);
+}
 
 // Listen for messages from VS Code
 window.addEventListener('message', event => {
@@ -309,8 +349,20 @@ function applyZoom() {
     if (container) {
         container.style.transform = `scale(${zoomLevel})`;
         container.style.transformOrigin = 'top left';
+        applyZoomScrollExtent(container);
         scheduleViewportCheck();
     }
+}
+
+/**
+ * The scale transform shrinks the canvas on screen but not its layout height (min-height), so zoomed out the
+ * page still scrolled the full unscaled height: the windows ended halfway down the scrollbar. A negative bottom
+ * margin of the difference makes the scroll height follow the scaled canvas (the width already follows it).
+ * Uses the min-height set by updateContainerSize (no layout read: this runs on every zoom wheel step).
+ */
+function applyZoomScrollExtent(container) {
+    const height = parseFloat(container.style.minHeight) || 0;
+    container.style.marginBottom = height > 0 ? `${-(1 - zoomLevel) * height}px` : '';
 }
 
 function addWindowToViewer(windowData) {
@@ -549,6 +601,12 @@ function reanalyzeRoot() {
         showToast('変更集合キャンバスはルート再解析の対象外です（変更集合から再生成してください）', 'warning');
         return;
     }
+    // Collection Canvas (metadata.collection): several roots and file windows, rebuilt by opening it again
+    const meta = currentData && currentData.metadata;
+    if (meta && typeof meta === 'object' && meta.collection && typeof meta.collection === 'object') {
+        showToast('集合キャンバスはルート再解析の対象外です（同じ名前で開き直すと作り直します）', 'warning');
+        return;
+    }
     vscode.postMessage({ command: 'reanalyzeRoot' });
 }
 
@@ -702,8 +760,8 @@ function mergeCallCanvasData(newData, sourceWindowDisplayName, sourceWindowId) {
         currentData.windows.push(normalizedWindow);
         existingKeys.add(key);
 
-        // Render the window
-        const windowElement = createWindow(normalizedWindow);
+        // Render the window (its code is rendered after the merge lays the windows out)
+        const windowElement = createWindowDeferred(normalizedWindow);
         container.appendChild(windowElement);
 
         yOffset += (normalizedWindow.collapsed === true ? 53 : normalizedWindow.position.height + 20);
@@ -800,13 +858,9 @@ function mergeCallCanvasData(newData, sourceWindowDisplayName, sourceWindowId) {
         const layoutData = applyAutoLayout(currentData);
         currentData.windows = layoutData.windows;
 
-        // Re-render all windows with new positions
+        // Re-render all windows with new positions (code: renderViewportWindows below)
         const container = document.querySelector('.container');
-        container.innerHTML = '';
-        currentData.windows.forEach(w => {
-            const windowElement = createWindow(w);
-            container.appendChild(windowElement);
-        });
+        rebuildAllWindowElements(container);
 
         updateArrows();
         updateContainerSize();
@@ -967,6 +1021,10 @@ function buildSaveData() {
     if (hasCanvasFilters(currentData.filters)) {
         payload.filters = normalizeCanvasFilters(currentData.filters);
     }
+    // Comment display mode: only the non-default "focus" is written
+    if (normalizeCommentDisplay(currentData.commentDisplay) === 'focus') {
+        payload.commentDisplay = 'focus';
+    }
     const meta = currentData.metadata;
     if (meta && typeof meta === 'object' && !Array.isArray(meta) && Object.keys(meta).length > 0) {
         payload.metadata = meta;
@@ -1012,13 +1070,9 @@ function resetLayout(afterRelayout) {
         }
     });
     
-    // Re-render all windows with new positions
+    // Re-render all windows with new positions (code: after relayoutWindows, via its viewport check)
     const container = document.querySelector('.container');
-    container.innerHTML = '';
-    currentData.windows.forEach(w => {
-        const windowElement = createWindow(w);
-        container.appendChild(windowElement);
-    });
+    rebuildAllWindowElements(container);
     
     // Use requestAnimationFrame to ensure DOM is fully updated before relayout
     requestAnimationFrame(() => {
@@ -1297,8 +1351,10 @@ function initializeConnectionMode() {
         { label: '▼▼ 全て展開', title: '全てのウィンドウを展開する', onClick: () => expandAll() },
         { label: '🔍 ハイライト展開', title: 'ハイライトのあるウィンドウのみを展開', onClick: () => expandHighlightedOnly() },
         { label: '↕ 全行表示', title: '全てのウィンドウをコード全行分の高さに切り替え', onClick: () => toggleAllFullHeight() },
+        { id: 'comment-display-menu-item', label: commentDisplayMenuLabel('always'), title: '行コメントを常に表示するか、フォーカスした行のものだけ表示するかを切り替え', onClick: () => toggleCommentDisplay() },
         { separator: true },
         { label: '🎯 ハイライト経路のみ', title: 'ハイライト行を持つウィンドウへの経路のみ表示', onClick: () => applyFocusFilter() },
+        { label: '💬 コメント経路のみ', title: '行コメントを持つウィンドウへの経路のみ表示', onClick: () => applyCommentPathFilter() },
         { label: '🔀 差分経路のみ', title: '差分変更箇所への経路のみ表示（差分表示が必要）', onClick: () => applyDiffPathFilter() },
         { label: '⇄ すべて表示', title: 'フィルターを解除してすべてのウィンドウを表示', onClick: () => showAllWindows() }
     ]);
@@ -1583,11 +1639,13 @@ function renderVisualization(data) {
         : [];
     canvasFilterInputs = null;
     refreshCanvasFilter();
+    applyCommentDisplayMode();
 
-    // Render windows via DocumentFragment (single DOM insertion)
+    // Render windows via DocumentFragment (single DOM insertion). Their code waits for the layout:
+    // before relayoutWindows the positions are not final, and most windows would count as in view.
     const windowFragment = document.createDocumentFragment();
     normalizedData.windows.forEach(window => {
-        windowFragment.appendChild(createWindow(window));
+        windowFragment.appendChild(createWindowDeferred(window));
     });
     container.appendChild(windowFragment);
 
@@ -1631,6 +1689,34 @@ function updateArrows() {
 
     // ビューポート外の矢印を隠して描画コストを削減
     scheduleViewportCheck();
+}
+
+/**
+ * While a window is dragged: redraw only the arrows of that window (and the group frames), not all of them.
+ * updateArrows on every mousemove redrew every arrow of the canvas (~14 fps with 800 arrows). The drag ends
+ * with a full updateArrows.
+ */
+function updateArrowsOfWindow(windowId) {
+    if (!currentData || !currentData.connections) return;
+    const container = document.querySelector('.container');
+    if (!container) return;
+    container.querySelectorAll('.arrow').forEach(arrow => {
+        if (arrow.getAttribute('data-from') === windowId || arrow.getAttribute('data-to') === windowId) arrow.remove();
+    });
+    const windowMap = new Map(currentData.windows.map(w => [w.id, w]));
+    const fragment = document.createDocumentFragment();
+    currentData.connections.forEach((conn, index) => {
+        if (conn.from !== windowId && conn.to !== windowId) return;
+        const fromWindow = windowMap.get(conn.from);
+        const toWindow = windowMap.get(conn.to);
+        if (!fromWindow || !toWindow || !isWindowShown(fromWindow) || !isWindowShown(toWindow)) return;
+        fragment.appendChild(conn.from === conn.to
+            ? calculateSelfReferenceArrow(fromWindow, index, true, conn.from, null)
+            : calculateArrow(fromWindow, toWindow, index, true, conn.from, conn.to, null));
+    });
+    container.appendChild(fragment);
+    renderGroupFrames();
+    if (selectedWindows.size === 1) updatePathHighlight();
 }
 
 function deleteWindow(windowId) {
@@ -2140,6 +2226,120 @@ function applyFocusFilter() {
     resetLayout();
 }
 
+// ========== Comment display mode ==========
+// `data.commentDisplay`: "always" (default, not saved) | "focus" = a line comment is shown only for the row
+// that last got the focus (click, ↑↓, ← / → step, jump); the other commented rows get a mark by the line number.
+// Many comments push the code being read apart, as a lot of source comments do.
+
+/** "focus" or "always" (anything else). */
+function normalizeCommentDisplay(value) {
+    return value === 'focus' ? 'focus' : 'always';
+}
+
+/** Menu label: the mode the item switches to. */
+function commentDisplayMenuLabel(mode) {
+    return normalizeCommentDisplay(mode) === 'focus' ? '💬 コメントを常に表示' : '💬 コメントをフォーカス行のみ表示';
+}
+
+let commentFocusRowKey = null;  // { windowId, line, diffType } of the row whose comment is shown in "focus" mode
+
+function applyCommentDisplayMode() {
+    const mode = normalizeCommentDisplay(currentData && currentData.commentDisplay);
+    document.body.classList.toggle('comment-display-focus', mode === 'focus');
+    const item = document.getElementById('comment-display-menu-item');
+    if (item) item.textContent = commentDisplayMenuLabel(mode);
+}
+
+function toggleCommentDisplay() {
+    if (!currentData) return;
+    if (normalizeCommentDisplay(currentData.commentDisplay) === 'focus') {
+        delete currentData.commentDisplay;
+    } else {
+        currentData.commentDisplay = 'focus';
+    }
+    applyCommentDisplayMode();
+    // Full-height windows: all bubbles ↔ the tallest one
+    currentData.windows.forEach(w => {
+        if (w.fullHeight !== true) return;
+        const h = calcFullHeightWindowHeight(w);
+        w.position.height = h;
+        const el = document.getElementById(w.id);
+        if (el) el.style.height = h + 'px';
+    });
+    relayoutWindows();
+    showToast(normalizeCommentDisplay(currentData.commentDisplay) === 'focus'
+        ? 'コメントはフォーカスした行のものだけ表示します' : 'コメントを常に表示します', 'info');
+    saveData();
+}
+
+/** Show the comment of this row (and only it) in "focus" mode; null clears. */
+function markCommentFocusRow(row) {
+    document.querySelectorAll('.line-comment-bubble.comment-focused').forEach(b => b.classList.remove('comment-focused'));
+    if (!row) {
+        commentFocusRowKey = null;
+        return;
+    }
+    commentFocusRowKey = {
+        windowId: row.getAttribute('data-window-id'),
+        line: row.getAttribute('data-line-number'),
+        diffType: row.getAttribute('data-diff-type') || null
+    };
+    const bubble = row.nextElementSibling;
+    if (bubble && bubble.classList.contains('line-comment-bubble')) {
+        bubble.classList.add('comment-focused');
+    }
+}
+
+/** After a window's code area is re-rendered, show the focused row's comment again. */
+function restoreCommentFocusRow(codeArea, windowId) {
+    const k = commentFocusRowKey;
+    if (!k || k.windowId !== windowId) return;
+    const diffSelector = k.diffType ? `[data-diff-type="${k.diffType}"]` : ':not([data-diff-type])';
+    const row = codeArea.querySelector(`.code-line-row[data-line-number="${k.line}"]${diffSelector}`);
+    const bubble = row && row.nextElementSibling;
+    if (bubble && bubble.classList.contains('line-comment-bubble')) {
+        bubble.classList.add('comment-focused');
+    }
+}
+
+document.addEventListener('focusin', function (e) {
+    const row = e.target && e.target.closest ? e.target.closest('.code-line-row') : null;
+    if (row) markCommentFocusRow(row);
+});
+
+/** Ids of the windows with a non-blank line comment (code[].comment, diff-line comments included). */
+function findCommentedWindowIds(windows) {
+    return (Array.isArray(windows) ? windows : [])
+        .filter(w => w && Array.isArray(w.code) && w.code.some(line =>
+            line && typeof line.comment === 'string' && line.comment.trim() !== ''))
+        .map(w => w.id);
+}
+
+/**
+ * Apply comment path filter: show only windows on paths from root to windows with line comments
+ * (code[].comment — diff-line comments included, they are on code[] while the diff is shown)
+ */
+function applyCommentPathFilter() {
+    if (!currentData || !currentData.windows || currentData.windows.length === 0) {
+        return;
+    }
+
+    const commentedIds = findCommentedWindowIds(currentData.windows);
+
+    if (commentedIds.length === 0) {
+        showToast('コメントを持つウィンドウがありません', 'warning');
+        return;
+    }
+
+    const visibleIds = findPathWindows(findRootIds(), commentedIds);
+
+    currentData.windows.forEach(w => {
+        w.visible = visibleIds.has(w.id);
+    });
+
+    resetLayout();
+}
+
 /**
  * Apply diff path filter: show only windows on paths from root to windows with diff changes,
  * plus windows on paths to highlighted windows (union of both).
@@ -2512,13 +2712,17 @@ function deleteSelectedConnections() {
 // Pending F12 jump state (for auto-analyze scenario)
 let pendingF12Jump = null; // { windowId, lineNumber }
 
-/** Build a Set of composite keys (windowId + unit separator + line) for lines that have an outgoing CallCanvas connection. */
-function collectCallOriginLineKeys(data) {
+/**
+ * Build a Set of composite keys (windowId + unit separator + line) for lines that have an outgoing CallCanvas connection.
+ * `windowId` limits it to that window's lines (a re-rendered window only needs its own).
+ */
+function collectCallOriginLineKeys(data, windowId) {
     const set = new Set();
     const sep = String.fromCharCode(31);
     if (!data || !data.connections) return set;
     for (const conn of data.connections) {
         if (!conn.from || conn.callLine == null) continue;
+        if (windowId && conn.from !== windowId) continue;
         const startLine = conn.callLine;
         const endLine = conn.callEndLine != null ? conn.callEndLine : conn.callLine;
         for (let L = startLine; L <= endLine; L++) {
@@ -2530,6 +2734,7 @@ function collectCallOriginLineKeys(data) {
     if (data.windows) {
         for (const w of data.windows) {
             if (!Array.isArray(w.code)) continue;
+            if (windowId && w.id !== windowId) continue;
             for (const line of w.code) {
                 if (!line.nestedOmitCard || line.omitEndLine == null) continue;
                 const sl = line.line;
@@ -2546,21 +2751,34 @@ function collectCallOriginLineKeys(data) {
     return set;
 }
 
-/** Toggle has-viewer-call-target on each code line row (marker on the right; sync after connections or code DOM change). */
-function syncViewerCallTargetMarkers() {
+/**
+ * Toggle has-viewer-call-target on the code line rows that start a connection (marker on the right; sync after
+ * connections or code DOM change). `windowId` = only that window's rows, inside `scopeEl` (its code area, which
+ * may not be in the document yet while the window is being built).
+ * Touches only the rows that carry the marker now and the rows of the connection origins — not every row:
+ * every window render used to walk every row of the canvas (windows × rows; a minute on a large change set).
+ */
+function syncViewerCallTargetMarkers(windowId, scopeEl) {
     if (typeof document === 'undefined') return;
-    const keys = currentData ? collectCallOriginLineKeys(currentData) : new Set();
-    document.querySelectorAll('.code-line-row').forEach(row => {
-        const wid = row.getAttribute('data-window-id');
-        const ln = parseInt(row.getAttribute('data-line-number'), 10);
-        if (!wid || !Number.isFinite(ln)) return;
-        const k = wid + String.fromCharCode(31) + ln;
-        if (keys.has(k)) {
-            row.classList.add('has-viewer-call-target');
-        } else {
-            row.classList.remove('has-viewer-call-target');
-        }
+    const scope = windowId ? (scopeEl || document.getElementById(windowId)) : document;
+    if (!scope) return;
+    const sep = String.fromCharCode(31);
+    const keys = currentData ? collectCallOriginLineKeys(currentData, windowId) : new Set();
+    scope.querySelectorAll('.code-line-row.has-viewer-call-target').forEach(row => {
+        const k = row.getAttribute('data-window-id') + sep + parseInt(row.getAttribute('data-line-number'), 10);
+        if (!keys.has(k)) row.classList.remove('has-viewer-call-target');
     });
+    const elementOf = new Map();
+    for (const k of keys) {
+        const i = k.indexOf(sep);
+        const wid = k.substring(0, i);
+        if (!elementOf.has(wid)) elementOf.set(wid, windowId ? scope : document.getElementById(wid));
+        const el = elementOf.get(wid);
+        if (!el) continue;
+        el.querySelectorAll(`.code-line-row[data-line-number="${k.substring(i + 1)}"]`).forEach(row => {
+            if (row.getAttribute('data-window-id') === wid) row.classList.add('has-viewer-call-target');
+        });
+    }
 }
 
 // Find connections from a window at a specific line (supports multi-line method calls).
@@ -3037,6 +3255,7 @@ function setLineComment(windowId, lineNumber, text, diffType) {
     lineData.comment = text;
     syncOriginalLineComment(windowData, lineNumber, text, diffType);
     addOrUpdateCommentBubble(windowId, lineNumber, text, diffType);
+    refitFullHeightWindow(windowData);
     saveData();
 }
 
@@ -3049,7 +3268,19 @@ function removeLineComment(windowId, lineNumber, diffType) {
     lineData.comment = undefined;
     syncOriginalLineComment(windowData, lineNumber, undefined, diffType);
     removeCommentBubble(windowId, lineNumber, diffType);
+    refitFullHeightWindow(windowData);
     saveData();
+}
+
+/** A full-height window's height follows its comment bubbles (added / edited / removed); then re-layout. */
+function refitFullHeightWindow(windowData) {
+    if (!windowData || windowData.fullHeight !== true) return;
+    const h = calcFullHeightWindowHeight(windowData);
+    if (windowData.position.height === h) return;
+    windowData.position.height = h;
+    const el = document.getElementById(windowData.id);
+    if (el) el.style.height = h + 'px';
+    relayoutWindows();
 }
 
 function addOrUpdateCommentBubble(windowId, lineNumber, text, diffType) {
@@ -3063,14 +3294,15 @@ function addOrUpdateCommentBubble(windowId, lineNumber, text, diffType) {
     let bubble = lineRow.nextElementSibling;
     if (bubble && bubble.classList.contains('line-comment-bubble')) {
         bubble.textContent = text;
-        return;
+    } else {
+        bubble = document.createElement('div');
+        bubble.className = 'line-comment-bubble';
+        bubble.setAttribute('data-window-id', windowId);
+        bubble.setAttribute('data-line-number', String(lineNumber));
+        bubble.textContent = text;
+        lineRow.parentNode.insertBefore(bubble, lineRow.nextSibling);
     }
-    bubble = document.createElement('div');
-    bubble.className = 'line-comment-bubble';
-    bubble.setAttribute('data-window-id', windowId);
-    bubble.setAttribute('data-line-number', String(lineNumber));
-    bubble.textContent = text;
-    lineRow.parentNode.insertBefore(bubble, lineRow.nextSibling);
+    markCommentFocusRow(lineRow);
 }
 
 function removeCommentBubble(windowId, lineNumber, diffType) {
@@ -3920,14 +4152,11 @@ function getWindowText(windowData) {
     
     let text = '';
     
-    // Add display name (method name)
-    if (windowData.displayName) {
-        text += windowData.displayName + ' ';
-    }
-    
-    // Add file path
-    if (windowData.filePath) {
-        text += windowData.filePath + ' ';
+    // Add the title as shown in the title bar (displayName, else filePath): a search must not hit
+    // text the window does not show, or the window matches with nothing highlighted
+    const title = windowData.displayName || windowData.filePath;
+    if (title) {
+        text += title + ' ';
     }
     
     // Add code content
@@ -4410,7 +4639,8 @@ function highlightSearchText(windowId, query, markClass) {
     const windowEl = document.getElementById(windowId);
     if (!windowEl) return;
 
-    const codeLines = windowEl.querySelectorAll('.code-line');
+    // Code lines and the title (.file-path) — the visible text getWindowText searches
+    const codeLines = windowEl.querySelectorAll('.code-line, .title-bar .file-path');
     const escapedQuery = escapeRegExp(query);
     const regex = new RegExp('(' + escapedQuery + ')', 'gi');
 
@@ -4455,60 +4685,83 @@ function highlightTextInHTML(html, query, regex, markClass) {
         parts.push({ type: 'text', content: html.substring(lastIndex) });
     }
 
-    const qLower = query.toLowerCase();
-    const qLen = query.length;
-
-    let full = '';
-    const segments = [];
+    // Match against the visible text: HTML-escaped characters (&lt; &amp; &quot; &#x27; ...) are
+    // decoded first, each decoded UTF-16 unit remembering the [start, end) of its source in the part,
+    // so a query with < > & " ' matches and a match never splits an entity (&<mark>lt</mark>;).
+    const NAMED_ENTITIES = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' ' };
+    const entityRegex = /&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));/y;
+    let fullLower = '';
+    const units = [];  // per unit of fullLower: { partIdx, start, end } in parts[partIdx].content
     for (let i = 0; i < parts.length; i++) {
-        if (parts[i].type === 'text') {
-            segments.push({ partIdx: i, globalStart: full.length, text: parts[i].content });
-            full += parts[i].content;
+        if (parts[i].type !== 'text') continue;
+        const text = parts[i].content;
+        let p = 0;
+        while (p < text.length) {
+            let decoded = null;
+            let next = p + 1;
+            if (text[p] === '&') {
+                entityRegex.lastIndex = p;
+                const em = entityRegex.exec(text);
+                if (em) {
+                    if (em[1] !== undefined || em[2] !== undefined) {
+                        const cp = em[1] !== undefined ? parseInt(em[1], 16) : parseInt(em[2], 10);
+                        if (cp > 0 && cp <= 0x10FFFF) decoded = String.fromCodePoint(cp);
+                    } else if (Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, em[3])) {
+                        decoded = NAMED_ENTITIES[em[3]];
+                    }
+                    if (decoded !== null) next = p + em[0].length;
+                }
+            }
+            if (decoded === null) decoded = text[p];
+            const lowered = decoded.toLowerCase();
+            for (let k = 0; k < lowered.length; k++) {
+                units.push({ partIdx: i, start: p, end: next });
+            }
+            fullLower += lowered;
+            p = next;
         }
     }
-    const fullLower = full.toLowerCase();
-    const matches = [];
+
+    const qLower = query.toLowerCase();
+    const qLen = qLower.length;
+    const bySegment = new Map();  // partIdx → [{ locStart, locEnd }]
     let pos = 0;
-    while (pos <= full.length - qLen) {
+    let matched = false;
+    while (pos <= fullLower.length - qLen) {
         const idx = fullLower.indexOf(qLower, pos);
         if (idx === -1) break;
-        matches.push({ start: idx, end: idx + qLen });
+        matched = true;
+        // One <mark> per text part the match touches, widened to whole source characters/entities
+        for (let u = idx; u < idx + qLen; u++) {
+            const unit = units[u];
+            if (!bySegment.has(unit.partIdx)) {
+                bySegment.set(unit.partIdx, []);
+            }
+            const ranges = bySegment.get(unit.partIdx);
+            const last = ranges[ranges.length - 1];
+            if (last && last.matchIdx === idx && unit.start <= last.locEnd) {
+                last.locEnd = Math.max(last.locEnd, unit.end);
+            } else {
+                ranges.push({ matchIdx: idx, locStart: unit.start, locEnd: unit.end });
+            }
+        }
         pos = idx + qLen;
     }
-    if (matches.length === 0) {
+    if (!matched) {
         return html;
     }
 
-    const bySegment = new Map();
-    for (let mi = 0; mi < matches.length; mi++) {
-        const m = matches[mi];
-        for (let si = 0; si < segments.length; si++) {
-            const seg = segments[si];
-            const segEnd = seg.globalStart + seg.text.length;
-            const overlapStart = Math.max(m.start, seg.globalStart);
-            const overlapEnd = Math.min(m.end, segEnd);
-            if (overlapStart >= overlapEnd) continue;
-            const locStart = overlapStart - seg.globalStart;
-            const locEnd = overlapEnd - seg.globalStart;
-            if (!bySegment.has(si)) {
-                bySegment.set(si, []);
-            }
-            bySegment.get(si).push({ locStart: locStart, locEnd: locEnd });
-        }
-    }
-
-    for (const [si, ranges] of bySegment) {
+    for (const [partIdx, ranges] of bySegment) {
         ranges.sort(function (a, b) {
             return b.locStart - a.locStart;
         });
-        const seg = segments[si];
-        let text = seg.text;
+        let text = parts[partIdx].content;
         for (let ri = 0; ri < ranges.length; ri++) {
             const r = ranges[ri];
             const mid = text.substring(r.locStart, r.locEnd);
             text = text.substring(0, r.locStart) + '<mark class="' + markClass + '">' + mid + '</mark>' + text.substring(r.locEnd);
         }
-        parts[seg.partIdx].content = text;
+        parts[partIdx].content = text;
     }
 
     return parts.map(function (p) {
@@ -4530,7 +4783,7 @@ function clearTextHighlight(windowId) {
     const windowEl = document.getElementById(windowId);
     if (!windowEl) return;
     
-    const codeLines = windowEl.querySelectorAll('.code-line');
+    const codeLines = windowEl.querySelectorAll('.code-line, .title-bar .file-path');
     codeLines.forEach(codeLine => {
         const originalHtml = codeLine.getAttribute('data-original-html');
         // Unchanged lines are left alone (see highlightSearchText): this runs on every click that
@@ -4616,7 +4869,7 @@ function applyCoverageOverlay(coverage) {
         if (!windowEl) { return; }
         const codeArea = windowEl.querySelector('.code-area');
         if (codeArea) {
-            rerenderCodeArea(codeArea, windowData);
+            rerenderCodeAreaIfRendered(codeArea, windowData);
         }
     });
     showToast('カバレッジ表示を適用しました', 'info');
@@ -4631,7 +4884,7 @@ function clearCoverageOverlay() {
         if (!windowEl) { return; }
         const codeArea = windowEl.querySelector('.code-area');
         if (codeArea) {
-            rerenderCodeArea(codeArea, windowData);
+            rerenderCodeAreaIfRendered(codeArea, windowData);
         }
     });
     showToast('カバレッジ表示をクリアしました', 'info');
@@ -4647,11 +4900,15 @@ function getCanvasViewport(buffer = VIEWPORT_BUFFER_PX) {
     };
 }
 
-/** Returns true if the window's bounding box intersects the current viewport (+ buffer). */
-function isWindowInViewport(windowData, buffer = VIEWPORT_BUFFER_PX) {
+/**
+ * Returns true if the window's bounding box intersects the current viewport (+ buffer).
+ * `vp` = a viewport read once by the caller: reading the scroll position after rendering a window forces a
+ * layout, so a loop that renders must not read it per window.
+ */
+function isWindowInViewport(windowData, buffer = VIEWPORT_BUFFER_PX, vp = null) {
     const pos = windowData.position;
     if (!pos) return true; // safe fallback: always render if position unknown
-    const vp = getCanvasViewport(buffer);
+    if (!vp) vp = getCanvasViewport(buffer);
     const wLeft   = pos.left  || 0;
     const wTop    = pos.top   || 0;
     const wRight  = wLeft + (pos.width  || 600);
@@ -4659,16 +4916,40 @@ function isWindowInViewport(windowData, buffer = VIEWPORT_BUFFER_PX) {
     return !(wRight < vp.left || wLeft > vp.right || wBottom < vp.top || wTop > vp.bottom);
 }
 
-/** Populate code content for any visible-but-not-yet-rendered windows. */
+/**
+ * Drop the code of rendered windows far from the viewport (data-rendered="false", rendered again by
+ * renderViewportWindows when they come back — search / selection highlights, comments, diff and coverage are
+ * re-applied from the data). Kept: the window holding the focus (a step / ↑↓ position) and selected windows.
+ */
+function unmountFarWindows() {
+    if (IS_EXPORT_MODE || !currentData) return;
+    const far = getCanvasViewport(VIEWPORT_UNMOUNT_PX);
+    const active = document.activeElement;
+    currentData.windows.forEach(windowData => {
+        if (selectedWindows.has(windowData.id)) return;
+        if (isWindowInViewport(windowData, VIEWPORT_UNMOUNT_PX, far)) return;
+        const windowElement = document.getElementById(windowData.id);
+        const codeArea = windowElement && windowElement.querySelector('.code-area');
+        if (!codeArea || codeArea.dataset.rendered !== 'true') return;
+        if (active && codeArea.contains(active)) return;
+        codeArea.innerHTML = '';
+        codeArea.dataset.rendered = 'false';
+        delete codeArea.dataset.hljsApplied;
+    });
+}
+
+/** Populate code content for any visible-but-not-yet-rendered windows (and drop the code of far ones). */
 function renderViewportWindows() {
     if (!currentData) return;
+    unmountFarWindows();
+    const vp = getCanvasViewport(VIEWPORT_BUFFER_PX);
     currentData.windows.forEach(windowData => {
         if (!isWindowShown(windowData)) return;
         const windowElement = document.getElementById(windowData.id);
         if (!windowElement) return;
         const codeArea = windowElement.querySelector('.code-area');
         if (!codeArea || codeArea.dataset.rendered === 'true') return;
-        if (isWindowInViewport(windowData)) {
+        if (isWindowInViewport(windowData, VIEWPORT_BUFFER_PX, vp)) {
             rerenderCodeArea(codeArea, windowData);
         }
     });
@@ -4718,6 +4999,15 @@ function updateArrowVisibility() {
     });
 }
 
+/**
+ * Re-render a code area only when it has been rendered: one that is still waiting for the viewport
+ * (data-rendered="false") renders from the updated data when it scrolls in. Rendering every window of a
+ * large canvas here (diff restore / coverage) is what made opening it slow.
+ */
+function rerenderCodeAreaIfRendered(codeArea, windowData) {
+    if (codeArea && codeArea.dataset.rendered === 'true') rerenderCodeArea(codeArea, windowData);
+}
+
 /** Render (or re-render) a codeArea element for the given windowData. */
 function rerenderCodeArea(codeArea, windowData) {
     _rerenderCodeAreaCore(codeArea, windowData, null);
@@ -4732,7 +5022,8 @@ function rerenderCodeArea(codeArea, windowData) {
             const el = document.getElementById(wid);
             if (!el) return;
             const ca = el.querySelector('.code-area');
-            if (!ca || ca.dataset.hljsApplied === wid) return;
+            // dropped again before this ran (unmountFarWindows): it is highlighted when it is rendered next
+            if (!ca || ca.dataset.hljsApplied === wid || ca.dataset.rendered !== 'true') return;
             const win = currentData?.windows?.find(function (w) { return w.id === wid; });
             if (!win) return;
 
@@ -4861,7 +5152,8 @@ function _rerenderCodeAreaCore(codeArea, windowData, highlightedLines) {
         highlightSearchText(windowData.id, searchQuery);
     }
 
-    syncViewerCallTargetMarkers();
+    syncViewerCallTargetMarkers(windowData.id, codeArea);
+    restoreCommentFocusRow(codeArea, windowData.id);
 
     // Re-apply bracket guide if a row is focused after re-render
     const focusedRow = codeArea.querySelector('.code-line-row:focus');
@@ -4910,7 +5202,7 @@ function restoreDiffStates() {
             const windowElement = document.getElementById(win.id);
             if (windowElement) {
                 const codeArea = windowElement.querySelector('.code-area');
-                if (codeArea) rerenderCodeArea(codeArea, win);
+                if (codeArea) rerenderCodeAreaIfRendered(codeArea, win);
             }
         }
 
@@ -5009,7 +5301,7 @@ function applyDiffOverlayToWindow(win, hunks) {
     if (windowElement) {
         const codeArea = windowElement.querySelector('.code-area');
         if (codeArea) {
-            rerenderCodeArea(codeArea, win);
+            rerenderCodeAreaIfRendered(codeArea, win);
             const newHeight = win.fullHeight
                 ? calcFullHeightWindowHeight(win)
                 : calcWindowHeight(win.code.length, true);
@@ -5081,7 +5373,7 @@ function clearDiffOverlay() {
         if (windowElement) {
             const codeArea = windowElement.querySelector('.code-area');
             if (codeArea) {
-                rerenderCodeArea(codeArea, win);
+                rerenderCodeAreaIfRendered(codeArea, win);
                 const newHeight = win.fullHeight
                     ? calcFullHeightWindowHeight(win)
                     : calcWindowHeight(win.code.length, true);
@@ -5642,6 +5934,7 @@ function updateContainerSize(allowShift = true) {
 
     container.style.width = finalWidth + 'px';
     container.style.minHeight = finalHeight + 'px';
+    applyZoomScrollExtent(container);
 
     // If windows are in negative coordinates, shift them (only if allowed)
     if (allowShift && (minX < 0 || minY < 0)) {
@@ -6636,7 +6929,7 @@ function createWindow(windowData) {
     const codeArea = document.createElement('div');
     codeArea.className = 'code-area';
 
-    if (IS_EXPORT_MODE || isWindowInViewport(windowData)) {
+    if (IS_EXPORT_MODE || (!deferCodeRender && isWindowInViewport(windowData))) {
         rerenderCodeArea(codeArea, windowData);
     } else {
         codeArea.dataset.rendered = 'false';
@@ -6922,6 +7215,24 @@ function makeDraggable(windowElement, titleBar, windowData) {
         document.body.style.userSelect = 'none';
     });
 
+    // The position follows the mouse once per animation frame (mousemove can fire several times per frame)
+    let pendingMove = null;
+    let moveFrame = 0;
+    const applyMove = () => {
+        moveFrame = 0;
+        if (!pendingMove || !isDragging) return;
+        const { left, top } = pendingMove;
+        pendingMove = null;
+        windowElement.style.left = left + 'px';
+        windowElement.style.top = top + 'px';
+        windowData.position.left = left;
+        windowData.position.top = top;
+        // Only this window's arrows follow during the drag (all of them are redrawn on mouseup)
+        updateArrowsOfWindow(windowData.id);
+        // Extend the scroll area if the window moves out of bounds; don't shift windows during the drag
+        updateContainerSize(false);
+    };
+
     document.addEventListener('mousemove', function (e) {
         if (!isDragging) return;
 
@@ -6936,22 +7247,8 @@ function makeDraggable(windowElement, titleBar, windowData) {
         }
 
         if (dragStarted) {
-            const newLeft = startLeft + deltaX;
-            const newTop = startTop + deltaY;
-
-            windowElement.style.left = newLeft + 'px';
-            windowElement.style.top = newTop + 'px';
-
-            // Update window position in data
-            windowData.position.left = newLeft;
-            windowData.position.top = newTop;
-
-            // Update arrows in real-time
-            updateArrows();
-            
-            // Update container size to extend scroll area if window moves out of bounds
-            // Don't shift windows during drag to avoid unexpected jumps
-            updateContainerSize(false);
+            pendingMove = { left: startLeft + deltaX, top: startTop + deltaY };
+            if (!moveFrame) moveFrame = requestAnimationFrame(applyMove);
         }
     });
 
@@ -6967,6 +7264,14 @@ function makeDraggable(windowElement, titleBar, windowData) {
 
             // Update container size after dragging (with shift enabled)
             if (wasDragging) {
+                if (moveFrame) { cancelAnimationFrame(moveFrame); moveFrame = 0; }
+                if (pendingMove) {
+                    // the last position the mouse reached before the button came up
+                    isDragging = true;
+                    applyMove();
+                    isDragging = false;
+                }
+                updateArrows();
                 updateContainerSize(true);
             }
         }

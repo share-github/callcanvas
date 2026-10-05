@@ -530,6 +530,38 @@ else
     bad "skill command '$SKILL_CMD': $SKILL_OUT"
 fi
 
+HL_SKILL="$WORK/skills/callcanvas-highlight/SKILL.md"
+HL_CMD="$(sed -n 's/^CALLCANVAS = //p' "$HL_SKILL" 2>/dev/null)"
+HL_OUT="$(eval "$HL_CMD highlight --root '$WORK/empty-project' --file A.java --line 1" 2>&1)"
+if [[ -f "$HL_SKILL" ]] && grep -q '^name: callcanvas-highlight$' "$HL_SKILL" && ! grep -q '{{' "$HL_SKILL" \
+    && [[ "$HL_OUT" == *"no canvas found"* ]]; then
+    ok "callcanvas-highlight skill written, its highlight command runs"
+else
+    bad "highlight skill file: $(head -5 "$HL_SKILL" 2>/dev/null) / '$HL_CMD highlight': $HL_OUT"
+fi
+
+OPEN_SKILL="$WORK/skills/callcanvas-open/SKILL.md"
+# HOST_ARGS = this Neovim's --host / --port (what :CallCanvas starts the host with)
+WANT_HOST_ARGS="$(nvim --server "$SOCK" --remote-expr "luaeval('(require(\"callcanvas\").config.host and (\" --host \" .. require(\"callcanvas\").config.host) or \"\") .. (require(\"callcanvas\").config.port and (\" --port \" .. require(\"callcanvas\").config.port) or \"\")')" 2>/dev/null)"
+OPEN_CMD="$(sed -n 's/^CALLCANVAS = //p' "$OPEN_SKILL" 2>/dev/null)"
+OPEN_HOST_ARGS="$(sed -n 's/^HOST_ARGS =//p' "$OPEN_SKILL" 2>/dev/null)"
+if [[ -f "$OPEN_SKILL" ]] && grep -q '^name: callcanvas-open$' "$OPEN_SKILL" && ! grep -q '{{' "$OPEN_SKILL" \
+    && [[ "$OPEN_HOST_ARGS" == "$WANT_HOST_ARGS" ]]; then
+    ok "callcanvas-open skill written, HOST_ARGS from the config ('$OPEN_HOST_ARGS')"
+else
+    bad "open skill: HOST_ARGS '$OPEN_HOST_ARGS' (want '$WANT_HOST_ARGS') / $(head -5 "$OPEN_SKILL" 2>/dev/null)"
+fi
+# its open command, as written, starts a host and prints the canvas URL (a JS file: no compile step)
+mkdir -p "$WORK/js-project"
+printf 'function main() {\n  run();\n}\n\nfunction run() {\n  return 1;\n}\n\nmain();\n' > "$WORK/js-project/app.js"
+OPEN_OUT="$(cd "$WORK/js-project" && eval "$OPEN_CMD open --file app.js --line 1$OPEN_HOST_ARGS" 2>&1 | tail -1)"
+eval "$OPEN_CMD stop --root '$WORK/js-project'" >/dev/null 2>&1
+if [[ "$OPEN_OUT" =~ ^http://[^/]+/k/[^/]+/[^/]+$ ]]; then
+    ok "the open skill's command opens a canvas from the shell ($OPEN_OUT)"
+else
+    bad "open skill command '$OPEN_CMD open …$OPEN_HOST_ARGS': $OPEN_OUT"
+fi
+
 INDEX_SKILL="$WORK/skills/callcanvas-index/SKILL.md"
 if [[ -f "$INDEX_SKILL" ]] && grep -q '^name: callcanvas-index$' "$INDEX_SKILL" && ! grep -q '{{' "$INDEX_SKILL"; then
     ok "callcanvas-index skill written with the placeholders filled in"
@@ -555,13 +587,15 @@ mkdir -p "$CLAUDE_DIR"
 nvim --server "$SOCK" --remote-expr "execute('lua vim.env.CLAUDE_CONFIG_DIR = \"$CLAUDE_DIR\"')" >/dev/null 2>&1
 nvim --server "$SOCK" --remote-expr "execute('CallCanvasInstall')" >/dev/null 2>&1
 if grep -q 'cli.js\\" notify' "$CLAUDE_DIR/settings.json" 2>/dev/null && grep -q 'cli.js\\" index-hook' "$CLAUDE_DIR/settings.json" 2>/dev/null \
-    && [[ -f "$CLAUDE_DIR/skills/callcanvas-comment/SKILL.md" && -f "$CLAUDE_DIR/skills/callcanvas-index/SKILL.md" ]]; then
-    ok "hooks (notify, index-hook) and skills (comment, index) installed"
+    && [[ -f "$CLAUDE_DIR/skills/callcanvas-comment/SKILL.md" && -f "$CLAUDE_DIR/skills/callcanvas-highlight/SKILL.md" \
+        && -f "$CLAUDE_DIR/skills/callcanvas-index/SKILL.md" && -f "$CLAUDE_DIR/skills/callcanvas-open/SKILL.md" ]]; then
+    ok "hooks (notify, index-hook) and skills (comment, highlight, index, open) installed"
 else
     bad "after :CallCanvasInstall: $(cat "$CLAUDE_DIR/settings.json" 2>/dev/null) / $(ls "$CLAUDE_DIR/skills" 2>/dev/null)"
 fi
 nvim --server "$SOCK" --remote-expr "execute('CallCanvasInstall!')" >/dev/null 2>&1
-if ! grep -q 'cli.js' "$CLAUDE_DIR/settings.json" 2>/dev/null && [[ ! -e "$CLAUDE_DIR/skills/callcanvas-comment" && ! -e "$CLAUDE_DIR/skills/callcanvas-index" ]]; then
+if ! grep -q 'cli.js' "$CLAUDE_DIR/settings.json" 2>/dev/null && [[ ! -e "$CLAUDE_DIR/skills/callcanvas-comment" && ! -e "$CLAUDE_DIR/skills/callcanvas-highlight" \
+    && ! -e "$CLAUDE_DIR/skills/callcanvas-index" && ! -e "$CLAUDE_DIR/skills/callcanvas-open" ]]; then
     ok ":CallCanvasInstall! removes the hooks and the skills"
 else
     bad "after :CallCanvasInstall!: $(cat "$CLAUDE_DIR/settings.json" 2>/dev/null) / $(ls "$CLAUDE_DIR/skills" 2>/dev/null)"

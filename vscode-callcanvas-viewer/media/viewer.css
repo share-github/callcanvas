@@ -426,6 +426,39 @@ body {
     position: relative;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
+/* Comment display "focus" (data.commentDisplay): only the focused row's comment; the others get a mark */
+body.comment-display-focus .line-comment-bubble:not(.comment-focused) {
+    display: none;
+}
+body.comment-display-focus .code-line-row:has(+ .line-comment-bubble) > :first-child {
+    position: relative;
+}
+/* A filled speech bubble with three dots, drawn in CSS: a glyph needs a font (an emoji is a tofu box without an
+   emoji font) and an image is blocked by the VS Code webview CSP (default-src 'none'). Body = ::before (dots =
+   a repeated radial gradient), tail = ::after. At 1x the shape is a few pixels, so the line number also takes the
+   bubble's accent color: the color says "this line has a comment" even where the shape is too small to read. */
+body.comment-display-focus .code-line-row:has(+ .line-comment-bubble) > :first-child {
+    color: #4ec9b0;
+}
+body.comment-display-focus .code-line-row:has(+ .line-comment-bubble) > :first-child::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    width: 14px;
+    height: 10px;
+    border-radius: 3px;
+    background: radial-gradient(circle, #1e1e1e 1px, transparent 1.3px) 1px 3px / 4px 4px repeat-x, #4ec9b0;
+}
+body.comment-display-focus .code-line-row:has(+ .line-comment-bubble) > :first-child::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 13px;
+    border-left: 4px solid #4ec9b0;
+    border-bottom: 4px solid transparent;
+}
+
 .line-comment-bubble::before {
     content: '';
     position: absolute;

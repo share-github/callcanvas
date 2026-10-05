@@ -18,7 +18,7 @@
         ]
       }
     },
-    "expected": "foo # bar foo.java public void bar() {     baz(); }"
+    "expected": "foo # bar public void bar() {     baz(); }"
   },
   {
     "label": "String code format",
@@ -29,7 +29,7 @@
         "code": "public void bar() {\n    baz();\n}"
       }
     },
-    "expected": "foo # bar foo.java public void bar() {\n    baz();\n}"
+    "expected": "foo # bar public void bar() {\n    baz();\n}"
   },
   {
     "label": "Null input",
@@ -39,7 +39,7 @@
     "expected": ""
   },
   {
-    "label": "No displayName",
+    "label": "No displayName - title falls back to filePath",
     "input": {
       "windowData": {
         "filePath": "Test.java",
@@ -67,14 +67,14 @@
     "expected": "test code"
   },
   {
-    "label": "No code",
+    "label": "No code - filePath not searched when displayName is shown",
     "input": {
       "windowData": {
         "displayName": "Test",
         "filePath": "Test.java"
       }
     },
-    "expected": "test test.java "
+    "expected": "test "
   },
   {
     "label": "Uppercase preserved as lowercase",
@@ -89,6 +89,6 @@
         ]
       }
     },
-    "expected": "myclass # mymethod myclass.java public void"
+    "expected": "myclass # mymethod public void"
   }
 ]

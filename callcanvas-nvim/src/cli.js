@@ -13,6 +13,8 @@
  *   callcanvas install-hook [--remove] [--settings <path>]
  *   callcanvas canvases [--canvas <name|path>] [--json]
  *   callcanvas comment --file <path> --line N --text <text> | --batch <json file|->
+ *   callcanvas highlight --file <path> --line N|A-B | --batch <json file|->
+ *   callcanvas collection --batch <json file|-> [--name <name>]
  *   callcanvas status | stop
  *
  * `open` is the command Neovim calls: it reuses a running session for the same
@@ -26,7 +28,7 @@ const { spawn, spawnSync } = require('child_process');
 const {
     CallCanvasHost, detectProjectRoot, sessionFile, sessionDir, claudeUserSettingsPath
 } = require('./host');
-const { listCanvases, describeCanvas, resolveCanvasArg, applyComments } = require('./comments');
+const { listCanvases, describeCanvas, resolveCanvasArg, applyComments, applyHighlights } = require('./comments');
 
 function parseArgs(argv) {
     const options = { _: [], set: {}, arg: [] };
@@ -40,7 +42,13 @@ function parseArgs(argv) {
         const next = () => argv[++i];
         switch (key) {
             case 'file': options.file = next(); break;
-            case 'line': options.line = parseInt(next(), 10); break;
+            case 'line': {
+                // `highlight` takes a range "A-B" too (lineSpec); the others read a number
+                const value = next();
+                options.line = parseInt(value, 10);
+                options.lineSpec = value;
+                break;
+            }
             case 'nvim': options.nvim = next(); break;
             case 'nvim-pid': options.nvimPid = Number(next()); break;
             case 'root': options.root = next(); break;
@@ -59,6 +67,7 @@ function parseArgs(argv) {
             case 'diff': options.diff = next(); break;
             case 'window': options.window = next(); break;
             case 'batch': options.batch = next(); break;
+            case 'name': options.name = next(); break;
             case 'remove': options.remove = true; break;
             case 'settings': options.settings = next(); break;
             case 'set': {
@@ -96,6 +105,12 @@ Usage:
                        live: follow the working tree from now on (untracked files too) —
                        rebuilt on \`callcanvas notify\`, taken in from the canvas's badge;
                        omitted = ask (in Neovim when --nvim is given)
+  callcanvas collection --batch <json file|-> [--name <name>] [--root <dir>] [--json] [options]
+                       batch: [{"file": "...", "line"?: N}] — one canvas of the given files: a Java / JS /
+                       TS file with a line = the call hierarchy rooted at that method, any other file
+                       (templates, xml, sql, …) or no line = the whole file; the given templates are
+                       linked by their includes. CallCanvas infers no other links. Saved as
+                       build/call-hierarchy-output/callcanvas_collection_<name>.json (reopening rebuilds it)
   callcanvas notify    tell the running hosts that the working tree may have changed (live
                        change sets rebuild). For a Claude Code hook: never blocks, prints
                        nothing, always exits 0
@@ -119,6 +134,13 @@ Usage:
                        Writes the line comment into the canvas JSON (default: the newest canvas);
                        a browser tab shows it after a reload. --diff removed = the old line number
                        of a removed line of a change set; added lines are detected from the line.
+  callcanvas highlight --file <path> --line N|A-B [--canvas <name|path>] [--diff removed]
+                       [--window <id>] [--remove] [--root <dir>] [--json]
+  callcanvas highlight --batch <json file|-> [--canvas <name|path>] [--remove] [--json]
+                       batch: [{"file": "...", "line": N | "A-B", "diff"?: "removed", "window"?: "..."}]
+                       Highlights the lines in the canvas JSON (windows[].highlightLines, like the
+                       viewer's line highlight); same addressing as comment. Removed lines of a diff
+                       cannot be highlighted; added lines show the diff color while the diff is shown.
 
 Options:
   --root <dir>         project root (default: git root / build file above --file)
@@ -720,7 +742,8 @@ async function cmdCanvases(options) {
                     win.removedLines ? `removed ${win.removedLines.join(',')}` : '',
                 ].filter(Boolean).join('; ');
             process.stdout.write(`    ${win.id}  ${win.filePath}:${win.startLine}-${win.endLine}  ${win.displayName || ''}`
-                + `${diff ? `  (${diff})` : ''}${Object.keys(win.comments).length ? `  comments: ${Object.keys(win.comments).length}` : ''}\n`);
+                + `${diff ? `  (${diff})` : ''}${Object.keys(win.comments).length ? `  comments: ${Object.keys(win.comments).length}` : ''}`
+                + `${win.highlights.length ? `  highlights: ${win.highlights.join(',')}` : ''}\n`);
         }
     }
 }
@@ -729,7 +752,7 @@ function readBatch(source) {
     const raw = source === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(source), 'utf8');
     const items = JSON.parse(raw);
     if (!Array.isArray(items)) {
-        throw new Error('--batch must be a JSON array of {file, line, text}');
+        throw new Error('--batch must be a JSON array of {file, line, ...}');
     }
     return items;
 }
@@ -755,6 +778,95 @@ async function cmdComment(options) {
             process.stdout.write(`  FAILED ${f.file}:${f.line} — ${f.error}\n`);
         }
         if (result.applied.length) {
+            process.stdout.write('  (reload the browser tab to see it)\n');
+        }
+    }
+    if (result.failed.length) {
+        process.exitCode = 1;
+    }
+}
+
+/** `callcanvas.openCollection` — the viewer command behind `collection` (args: [{name, items, root}]). */
+const COLLECTION_COMMAND = 'callcanvas.openCollection';
+
+/**
+ * `callcanvas collection --batch items.json [--name <name>]`: open one canvas of the files someone
+ * (an AI) gathered. Item paths are taken relative to the cwd (or absolute) and sent absolute.
+ * Prints the canvas URL (like open), then `FAILED <file:line> — <reason>` for the items it could not
+ * draw (exit 1; the canvas still opens with the rest).
+ */
+async function cmdCollection(options) {
+    if (!options.batch) {
+        throw new Error('--batch <json file|-> is required ([{"file": "...", "line"?: N}])');
+    }
+    const items = readBatch(options.batch).map(item => {
+        if (!item || typeof item.file !== 'string' || !item.file.trim()) {
+            throw new Error(`each item needs a "file": ${JSON.stringify(item)}`);
+        }
+        const out = { file: path.resolve(item.file) };
+        if (item.line !== undefined && item.line !== null) {
+            out.line = Number(item.line);
+        }
+        return out;
+    });
+    const projectRoot = options.root ? path.resolve(options.root) : detectProjectRoot(process.cwd());
+    let session = readSession(projectRoot);
+    if (!(await isAlive(session))) {
+        session = await spawnServer(projectRoot, options);
+    }
+    const result = await request(session, '/api/open', {
+        file: projectRoot,
+        line: 1,
+        nvim: options.nvim || process.env.NVIM || null,
+        nvimPid: options.nvimPid || null,
+        command: COLLECTION_COMMAND,
+        args: [{ name: options.name || 'collection', items, root: projectRoot }]
+    }, commandTimeoutMs(options));
+    if (!result.ok) {
+        throw new Error(`host request failed: ${result.error}`);
+    }
+    const body = result.body;
+    if (!body || body.ok !== true || !body.canvasId) {
+        throw new Error((body && body.error) || 'no collection canvas was produced');
+    }
+    const errors = (body.value && Array.isArray(body.value.errors)) ? body.value.errors : [];
+    if (options.json) {
+        printOpened(session, Object.assign({}, body, { errors }), projectRoot, options);
+    } else {
+        printOpened(session, body, projectRoot, options);
+        for (const e of errors) {
+            process.stdout.write(`  FAILED ${e}\n`);
+        }
+    }
+    if (errors.length) {
+        process.exitCode = 1;
+    }
+}
+
+async function cmdHighlight(options) {
+    const items = options.batch
+        ? readBatch(options.batch)
+        : [{ file: options.file, line: options.lineSpec, diff: options.diff, window: options.window }];
+    // --file is the highlighted file, not the anchor: find the project from the cwd unless --root is given
+    const projectRoot = options.root ? path.resolve(options.root) : detectProjectRoot(process.cwd());
+    const canvases = await projectCanvases(projectRoot);
+    const target = resolveCanvasArg(options.canvas, canvases);
+    const result = applyHighlights(target, items, { remove: options.remove === true });
+    if (options.json) {
+        process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    } else {
+        process.stdout.write(`canvas ${result.path}\n`);
+        for (const a of result.applied) {
+            const what = options.remove
+                ? (a.changed ? 'unhighlighted' : 'not highlighted')
+                : (a.changed ? 'highlighted' : 'already highlighted');
+            process.stdout.write(`  ${what}  ${a.file}:${a.line}${a.diff ? ` (${a.diff})` : ''} -> ${a.window} ${a.displayName || ''}`
+                + `${a.diffShown && !options.remove ? '  [added line: shown in the diff color while the diff is displayed]' : ''}\n`);
+        }
+        for (const f of result.failed) {
+            process.stdout.write(`  FAILED ${f.file}:${f.line} — ${f.error}\n`);
+        }
+        if (result.applied.some(a => a.changed)) {
             process.stdout.write('  (reload the browser tab to see it)\n');
         }
     }
@@ -818,6 +930,8 @@ async function main() {
         case 'stop': await cmdStop(options); return;
         case 'canvases': await cmdCanvases(options); return;
         case 'comment': await cmdComment(options); return;
+        case 'highlight': await cmdHighlight(options); return;
+        case 'collection': await cmdCollection(options); return;
         default:
             process.stderr.write(`unknown command: ${command}\n\n${USAGE}`);
             process.exit(2);

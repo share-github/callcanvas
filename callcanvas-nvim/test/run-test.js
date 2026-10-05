@@ -276,6 +276,75 @@ async function testChangeSetCli() {
 }
 
 /**
+ * `callcanvas collection --batch items.json --name <name>`: one canvas of the files someone (an AI)
+ * gathered — a JS file + line is that function's call hierarchy, the other files are whole-file
+ * windows, the given templates are linked by their includes (th:replace with a parameter that holds
+ * the other quote), nothing else is inferred. Items it cannot draw are reported (exit 1).
+ */
+async function testCollectionCli() {
+    section('callcanvas collection (files gathered by an AI, one canvas)');
+    const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'callcanvas-collection-'));
+    fs.writeFileSync(path.join(root, 'package.json'), '{"name":"collection-fixture"}\n');
+    fs.mkdirSync(path.join(root, 'static'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'templates/fragments'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'static/app.js'), 'function init() {\n  run();\n}\n\nfunction run() {\n  return 1;\n}\n\ninit();\n');
+    fs.writeFileSync(path.join(root, 'templates/page.html'),
+        '<html th:replace="~{fragments/layout :: layout (~{::body},\'page\')}">\n<body>page</body>\n</html>\n');
+    fs.writeFileSync(path.join(root, 'templates/fragments/layout.html'), '<html th:fragment="layout (body, menu)"></html>\n');
+    fs.writeFileSync(path.join(root, 'application.properties'), 'a=b\n');
+    const items = path.join(root, 'items.json');
+    fs.writeFileSync(items, JSON.stringify([
+        { file: 'static/app.js', line: 1 },
+        { file: 'templates/page.html' },
+        { file: 'templates/fragments/layout.html' },
+        { file: 'application.properties' },
+        { file: 'templates/missing.html' },
+    ]));
+    const opts = { cwd: root, timeout: 600000 };
+    try {
+        const r = await runCli(['collection', '--batch', items, '--name', 'page flow', '--root', root], opts);
+        const lines = r.stdout.trim().split('\n');
+        check('prints the canvas URL first (/k/<key>/<canvasId>)', /^http:\/\/[^/]+\/k\/[^/]+\/[^/]+$/.test(lines[0] || ''), r.stdout + r.stderr);
+        check('an item it cannot draw is reported (FAILED, exit 1) and the rest is drawn',
+            r.code === 1 && lines.some(l => /FAILED templates\/missing\.html/.test(l)), r.stdout + r.stderr);
+        const jsonPath = path.join(root, 'build/call-hierarchy-output/callcanvas_collection_page-flow.json');
+        const canvas = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, 'utf8')) : {};
+        const wins = canvas.windows || [];
+        const byName = n => wins.find(w => w.displayName === n);
+        check('saved as callcanvas_collection_<name>.json with metadata.collection',
+            !!(canvas.metadata && canvas.metadata.collection && canvas.metadata.collection.name === 'page flow'), jsonPath);
+        check('JS + line = that function\'s call hierarchy (init -> run) in an island',
+            !!byName('app # init') && !!byName('app # run')
+            && (canvas.connections || []).some(c => c.from === byName('app # init').id && c.to === byName('app # run').id),
+            JSON.stringify(wins.map(w => w.displayName)));
+        const page = byName('page.html'), layout = byName('layout.html');
+        check('the given templates are linked by their include (parameter with the other quote)',
+            !!page && !!layout && page.group === layout.group && page.group.startsWith('col-isl-')
+            && (canvas.connections || []).some(c => c.from === page.id && c.to === layout.id), JSON.stringify(canvas.connections));
+        check('any other file is a whole-file window in its block',
+            !!byName('application.properties') && byName('application.properties').windowType === 'file'
+            && byName('application.properties').group === 'blk-other');
+        const st = await runCli(['status', '--json', '--root', root], opts);
+        let listed = [];
+        try { listed = JSON.parse(st.stdout).canvases || []; } catch { /* checked below */ }
+        check('the canvas is named "集合 <name>"', listed.some(c => c.title === '集合 page flow'), st.stdout.trim());
+        const again = await runCli(['collection', '--batch', items, '--name', 'page flow', '--root', root, '--json'], opts);
+        let body = {};
+        try { body = JSON.parse(again.stdout.trim().split('\n').pop()); } catch { /* checked below */ }
+        check('reopening the same name rebuilds the same canvas (same id) and --json carries the errors',
+            body.canvasId && lines[0].endsWith(`/${body.canvasId}`) && Array.isArray(body.errors) && body.errors.length === 1,
+            again.stdout.trim());
+        const noneItems = path.join(root, 'none.json');
+        fs.writeFileSync(noneItems, '[{"file":"nope.html"}]');
+        const none = await runCli(['collection', '--batch', noneItems, '--root', root], opts);
+        check('nothing drawable: no canvas, exit non-zero', none.code !== 0 && /描けるファイルがありません/.test(none.stderr), none.stderr.trim());
+    } finally {
+        await runCli(['stop', '--root', root], opts);
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+}
+
+/**
  * Live change set: `callcanvas changeset live` takes the working tree as it is now as the base
  * and opens an empty canvas; `callcanvas notify` (the Claude Code hook) makes the host rebuild
  * it into `<json>.pending` (untracked files included, CallCanvas's own outputs not), and
@@ -698,6 +767,103 @@ async function testCommentCli() {
     const served = extractInitialData(withSavedCanvasData(html, changeSet));
     check('a browser reload serves the comment (the host reads the JSON on disk)',
         !!served && served.windows.find(w => w.id === 'w-order-create').lineComments['27'] === 'shown after reload');
+    fs.rmSync(root, { recursive: true, force: true });
+}
+
+/**
+ * `callcanvas highlight`: an AI (the callcanvas-highlight skill) highlights lines of a canvas by
+ * file + line (or a range), with no host running. Stored where the viewer stores its own
+ * highlights (windows[].highlightLines).
+ */
+async function testHighlightCli() {
+    section('callcanvas highlight (AI highlights by file + line, no host)');
+    const { withSavedCanvasData } = require('../src/server');
+    const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'callcanvas-highlight-'));
+    const outDir = path.join(root, 'build', 'call-hierarchy-output');
+    fs.mkdirSync(outDir, { recursive: true });
+    const sample = path.join(REPO_ROOT, 'vscode-callcanvas-viewer/test-fixtures/changeset/sample-contract.json');
+    const changeSet = path.join(outDir, 'callcanvas_changeset_e4f5a6b7.json');
+    fs.copyFileSync(sample, changeSet);
+    const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
+    const win = (p, id) => read(p).windows.find(w => w.id === id);
+    const cli = args => runCli([...args, '--root', root], { cwd: root });
+    const FILE = 'src/main/java/com/example/order/OrderController.java';
+
+    const original = read(changeSet);
+    const one = await cli(['highlight', '--file', FILE, '--line', '25']);
+    check('a line -> highlightLines (default canvas = newest)',
+        one.code === 0 && JSON.stringify(win(changeSet, 'w-order-create').highlightLines) === '[25]'
+        && one.stdout.includes('highlighted'), one.stdout + one.stderr);
+    const range = await cli(['highlight', '--file', 'OrderController.java', '--line', '27-28', '--canvas', changeSet]);
+    check('a range A-B (file by its tail) -> every line, kept sorted',
+        range.code === 0 && JSON.stringify(win(changeSet, 'w-order-create').highlightLines) === '[25,27,28]', range.stdout + range.stderr);
+    const again = await cli(['highlight', '--file', 'OrderController.java', '--line', '25', '--canvas', changeSet]);
+    check('highlighting again is idempotent ("already highlighted")',
+        again.code === 0 && again.stdout.includes('already highlighted')
+        && JSON.stringify(win(changeSet, 'w-order-create').highlightLines) === '[25,27,28]', again.stdout);
+    const added = await cli(['highlight', '--file', 'OrderController.java', '--line', '26', '--canvas', changeSet]);
+    check('an added line is highlighted and the output says the diff color is drawn over it',
+        added.code === 0 && win(changeSet, 'w-order-create').highlightLines.includes(26)
+        && added.stdout.includes('(added)') && added.stdout.includes('diff color'), added.stdout);
+    const removed = await cli(['highlight', '--file', 'OrderController.java', '--line', '26', '--diff', 'removed', '--canvas', changeSet]);
+    check('a removed line of a diff cannot be highlighted (exit 1, says to comment it)',
+        removed.code === 1 && removed.stdout.includes('FAILED') && removed.stdout.includes('comment it instead'), removed.stdout);
+    const strip = d => JSON.stringify(d, (k, v) => (k === 'highlightLines') ? undefined : v);
+    check('nothing but highlightLines changes in the JSON', strip(read(changeSet)) === strip(original));
+
+    const listed = await cli(['canvases', '--canvas', changeSet, '--json']);
+    let listedWin = null;
+    try { listedWin = JSON.parse(listed.stdout).canvases[0].windows.find(w => w.id === 'w-order-create'); } catch { /* checked below */ }
+    const listedText = await cli(['canvases', '--canvas', changeSet]);
+    check('canvases shows the highlighted lines (json and text)',
+        !!listedWin && JSON.stringify(listedWin.highlights) === '[25,26,27,28]'
+        && listedText.stdout.includes('highlights: 25,26,27,28'), listed.stdout + listedText.stdout);
+
+    const outside = await cli(['highlight', '--file', 'OrderController.java', '--line', '20-24', '--canvas', changeSet]);
+    check('a range partly off the canvas: the shown lines are written, the others reported (exit 1)',
+        outside.code === 1 && (outside.stdout.match(/FAILED/g) || []).length === 4
+        && win(changeSet, 'w-order-create').highlightLines.includes(24), outside.stdout);
+    const beforeBad = fs.readFileSync(changeSet, 'utf8');
+    const bad = await cli(['highlight', '--file', 'OrderController.java', '--line', '9-3', '--canvas', changeSet]);
+    check('a reversed range fails without writing', bad.code === 1 && /range/.test(bad.stdout)
+        && fs.readFileSync(changeSet, 'utf8') === beforeBad, bad.stdout);
+
+    const batchFile = path.join(root, 'batch.json');
+    fs.writeFileSync(batchFile, JSON.stringify([
+        { file: FILE, line: '24-26' },
+        { file: 'OrderController.java', line: 28 },
+    ]));
+    const off = await cli(['highlight', '--batch', batchFile, '--remove', '--canvas', changeSet, '--json']);
+    let offResult = null;
+    try { offResult = JSON.parse(off.stdout); } catch { /* checked below */ }
+    check('--batch --remove un-highlights (lines and ranges)',
+        off.code === 0 && offResult && offResult.applied.length === 4 && offResult.applied.every(a => a.changed)
+        && JSON.stringify(win(changeSet, 'w-order-create').highlightLines) === '[27]', off.stdout + off.stderr);
+    await cli(['highlight', '--file', FILE, '--line', '27', '--remove', '--canvas', changeSet]);
+    check('removing the last one drops highlightLines', !('highlightLines' in win(changeSet, 'w-order-create')));
+    const none = await cli(['highlight', '--file', FILE, '--line', '27', '--remove', '--canvas', changeSet]);
+    check('removing a line that is not highlighted says so and does not fail',
+        none.code === 0 && none.stdout.includes('not highlighted'), none.stdout);
+
+    // deleted content (change.source "base"): old line numbers, reached with --diff removed
+    const deleted = path.join(outDir, 'callcanvas_changeset_deleted1.json');
+    fs.writeFileSync(deleted, JSON.stringify({ windows: [
+        { id: 'd-method', windowType: 'file', filePath: 'src/Svc.java', startLine: 16, code: 'old16\nold17',
+            change: { status: 'modified', source: 'base', flags: ['deletedMethod'] } },
+    ], connections: [] }, null, 2));
+    const plain = await cli(['highlight', '--file', 'Svc.java', '--line', '17', '--canvas', deleted]);
+    const base = await cli(['highlight', '--file', 'Svc.java', '--line', '17', '--diff', 'removed', '--canvas', deleted]);
+    check('deleted content: without --diff removed it fails and says to use it; with it -> highlightLines',
+        plain.code === 1 && plain.stdout.includes('--diff removed')
+        && base.code === 0 && JSON.stringify(win(deleted, 'd-method').highlightLines) === '[17]', plain.stdout + base.stdout);
+
+    await cli(['highlight', '--file', FILE, '--line', '25', '--canvas', changeSet]);
+    const html = '<script>window.CALLCANVAS_CONFIG = {\n'
+        + '            initialData: {"windows":[],"connections":[]},\n'
+        + '            jsonFilePath: "x"\n        };</script>';
+    const served = extractInitialData(withSavedCanvasData(html, changeSet));
+    check('a browser reload serves the highlight (the host reads the JSON on disk)',
+        !!served && JSON.stringify(served.windows.find(w => w.id === 'w-order-create').highlightLines) === '[25]');
     fs.rmSync(root, { recursive: true, force: true });
 }
 
@@ -1223,10 +1389,12 @@ async function main() {
     await testBuildIndexCliFailure();
     testQuickPickLines();
     await testChangeSetCli();
+    await testCollectionCli();
     await testLiveChangeSet();
     await testInstallHook();
     await testIndexHook();
     await testCommentCli();
+    await testHighlightCli();
 
     if (!fs.existsSync(TARGET_FILE)) {
         console.log(`\nSKIP host tests: ${TARGET_FILE} not found`);

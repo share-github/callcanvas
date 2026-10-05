@@ -1,0 +1,78 @@
+[
+  {
+    "label": "保存名・行で呼び出し階層にする項目・集合キャンバスの判定",
+    "input": {
+      "names": [
+        "owner-details",
+        "Owner Details/x",
+        "  ",
+        "日本語の名前",
+        "a..b"
+      ],
+      "items": [
+        {
+          "file": "A.java",
+          "line": 3
+        },
+        {
+          "file": "A.java"
+        },
+        {
+          "file": "a.html",
+          "line": 3
+        },
+        {
+          "file": "a.ts",
+          "line": 1
+        },
+        {
+          "file": "a.js",
+          "line": 0
+        },
+        {
+          "file": "a.tsx",
+          "line": 2
+        }
+      ],
+      "canvases": [
+        {
+          "metadata": {
+            "collection": {
+              "name": "x"
+            }
+          }
+        },
+        {
+          "metadata": {
+            "changeSet": {}
+          }
+        },
+        {},
+        null
+      ]
+    },
+    "expected": {
+      "shortNames": [
+        "owner-details",
+        "Owner-Details-x",
+        "collection",
+        "日本語の名前",
+        "a..b"
+      ],
+      "isAnalysisItem": [
+        true,
+        false,
+        false,
+        true,
+        false,
+        true
+      ],
+      "isCollectionCanvas": [
+        true,
+        false,
+        false,
+        false
+      ]
+    }
+  }
+]

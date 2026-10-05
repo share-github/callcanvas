@@ -482,5 +482,67 @@
         "context:25=context comment"
       ]
     }
+  },
+  {
+    "label": "全行表示のウィンドウはコメントの追加・編集・削除で高さを計算し直す（フォーカス行のみは最大 1 つ分）",
+    "input": {
+      "scenario": "full-height-comment-refit"
+    },
+    "expected": [
+      {
+        "label": "start",
+        "full": 137,
+        "normal": 137,
+        "relayouts": 0
+      },
+      {
+        "label": "add 1-line comment",
+        "full": 190,
+        "normal": 137,
+        "relayouts": 1
+      },
+      {
+        "label": "edit to 3 lines",
+        "full": 224,
+        "normal": 137,
+        "relayouts": 2
+      },
+      {
+        "label": "add 2nd comment (sum)",
+        "full": 277,
+        "normal": 137,
+        "relayouts": 3
+      },
+      {
+        "label": "same text again: no change, no re-layout",
+        "full": 277,
+        "normal": 137,
+        "relayouts": 3
+      },
+      {
+        "label": "focus display: add 3rd (tallest only)",
+        "full": 224,
+        "normal": 137,
+        "relayouts": 4
+      },
+      {
+        "label": "focus display: remove the tallest",
+        "full": 190,
+        "normal": 137,
+        "relayouts": 5
+      },
+      {
+        "label": "remove all",
+        "full": 137,
+        "normal": 137,
+        "relayouts": 6
+      },
+      {
+        "label": "normal window: height not touched",
+        "full": 137,
+        "normal": 137,
+        "relayouts": 6
+      }
+    ]
   }
 ]

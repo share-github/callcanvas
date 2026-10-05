@@ -111,5 +111,61 @@
       "w1\u001f207",
       "w1\u001f214"
     ]
+  },
+  {
+    "label": "windowId limits the keys to that window (its connections and its nested-omit cards)",
+    "input": {
+      "windowId": "w1",
+      "currentData": {
+        "connections": [
+          {
+            "from": "w1",
+            "to": "w2",
+            "callLine": 214
+          },
+          {
+            "from": "w1",
+            "to": "w3",
+            "callLine": 3,
+            "callEndLine": 4
+          },
+          {
+            "from": "w2",
+            "to": "w3",
+            "callLine": 9
+          }
+        ],
+        "windows": [
+          {
+            "id": "w1",
+            "code": [
+              {
+                "line": 207,
+                "content": "const f = () => {...",
+                "nestedOmitCard": true,
+                "omitEndLine": 221
+              }
+            ]
+          },
+          {
+            "id": "w2",
+            "code": [
+              {
+                "line": 5,
+                "content": "x",
+                "nestedOmitCard": true,
+                "omitEndLine": 12
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expected": [
+      "w1\u001f207",
+      "w1\u001f214",
+      "w1\u001f3",
+      "w1\u001f4"
+    ]
   }
 ]

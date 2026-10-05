@@ -1,8 +1,9 @@
 'use strict';
 /**
- * Line comments written into a canvas JSON from outside the viewer (`callcanvas canvases` /
- * `callcanvas comment`): lets an AI that knows nothing about CallCanvas annotate a canvas by
- * "file + line", the way a human does with the viewer's comment insert.
+ * Line comments and line highlights written into a canvas JSON from outside the viewer
+ * (`callcanvas canvases` / `callcanvas comment` / `callcanvas highlight`): lets an AI that knows
+ * nothing about CallCanvas annotate a canvas by "file + line", the way a human does with the
+ * viewer's comment insert and line highlight toggle.
  *
  * The JSON is written directly — no host, no viewer involved. A browser tab shows the comments
  * after a reload (the host serves the JSON on disk, see server.js withSavedCanvasData).
@@ -12,6 +13,10 @@
  *   - an added line of a diff overlay      → windows[].diffState.diffComments["added:<line>"]
  *   - a removed line (old line number)     → windows[].diffState.diffComments["removed:<line>"]
  * (viewer.js buildSaveData / restoreDiffStates / applyDiffOverlayToWindow).
+ * Highlights go to windows[].highlightLines (line numbers of the window's own code, viewer.js
+ * normalizeWindowData / toggleLineHighlight). A removed line of a diff overlay is not part of the
+ * window's code and cannot be highlighted; an added line can, but the viewer draws the diff color
+ * over it while the diff is shown.
  */
 const fs = require('fs');
 const path = require('path');
@@ -139,7 +144,12 @@ function windowSummary(win) {
         ...(diff.removed.length ? { removedLines: diff.removed } : {}),
         ...(isBaseContent(win) ? { baseContent: true } : {}),
         comments: currentComments(win),
+        highlights: currentHighlights(win),
     };
+}
+
+function currentHighlights(win) {
+    return Array.isArray(win.highlightLines) ? [...win.highlightLines].sort((a, b) => a - b) : [];
 }
 
 function currentComments(win) {
@@ -247,6 +257,65 @@ function sameFile(win, file, baseDir, cwd) {
 }
 
 /**
+ * The windows an item ({file, line, diff?, window?}) lands on, and how (the comment rules):
+ * `line` = a line of the window's own code (also the old-numbered lines of a deleted-content window,
+ * reached with diff "removed"), `added` / `removed` = a line of the window's diff overlay.
+ * @returns {{targets: {win: object, kind: 'line'|'added'|'removed', removed: boolean}[]} | {error: string}}
+ */
+function resolveLineTargets(data, item, baseDir, cwd) {
+    const line = Number(item.line);
+    if (!item.file || !Number.isInteger(line) || line < 1) {
+        return { error: 'file and a positive line number are required' };
+    }
+    if (item.diff && item.diff !== 'added' && item.diff !== 'removed') {
+        return { error: `diff must be "added" or "removed" (got "${item.diff}")` };
+    }
+    const fileWindows = data.windows.filter(w => sameFile(w, item.file, baseDir, cwd)
+        && (!item.window || w.id === item.window));
+    if (!fileWindows.length) {
+        return { error: item.window
+            ? `window "${item.window}" does not show ${item.file}`
+            : `${item.file} is not on this canvas` };
+    }
+    const targets = [];
+    for (const win of fileWindows) {
+        const lines = codeLines(win);
+        const diff = diffLines(win, lines);
+        let kind = null;
+        if (isBaseContent(win)) {
+            // old-file line numbers: only reachable as a removed line
+            kind = item.diff === 'removed' && lines.includes(line) ? 'line' : null;
+        } else if (item.diff === 'removed') {
+            kind = diff.removed.includes(line) ? 'removed' : null;
+        } else if (diff.added.includes(line)) {
+            kind = 'added';
+        } else if (item.diff !== 'added' && lines.includes(line)) {
+            kind = 'line';
+        }
+        if (kind) {
+            targets.push({ win, kind, removed: item.diff === 'removed' });
+        }
+    }
+    if (!targets.length) {
+        const ranges = fileWindows.map(w => {
+            const s = windowSummary(w);
+            return `${s.id} ${s.startLine}-${s.endLine}`
+                + (s.baseContent ? ' (deleted content: old line numbers, use --diff removed)'
+                    : s.removedLines ? ` (removed: ${s.removedLines.join(',')})` : '');
+        });
+        return { error: `line ${line} is not shown on this canvas`
+            + (item.diff ? ` as a ${item.diff} line` : '') + `; windows of this file: ${ranges.join('; ')}` };
+    }
+    return { targets };
+}
+
+function writeCanvas(jsonPath, data) {
+    const tmp = `${jsonPath}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, jsonPath);
+}
+
+/**
  * Apply comments to one canvas JSON and write it back.
  *
  * @param {string} jsonPath
@@ -264,56 +333,18 @@ function applyComments(jsonPath, items, options = {}) {
     for (const item of items) {
         const line = Number(item.line);
         const where = { file: item.file, line, ...(item.diff ? { diff: item.diff } : {}) };
-        if (!item.file || !Number.isInteger(line) || line < 1) {
-            failed.push({ ...where, error: 'file and a positive line number are required' });
-            continue;
-        }
-        if (item.diff && item.diff !== 'added' && item.diff !== 'removed') {
-            failed.push({ ...where, error: `diff must be "added" or "removed" (got "${item.diff}")` });
-            continue;
-        }
-        if (!options.remove && (typeof item.text !== 'string' || item.text.trim() === '')) {
+        if (!options.remove && (typeof item.text !== 'string' || item.text.trim() === '')
+            && item.file && Number.isInteger(line) && line >= 1
+            && (!item.diff || item.diff === 'added' || item.diff === 'removed')) {
             failed.push({ ...where, error: 'text is required' });
             continue;
         }
-        const fileWindows = data.windows.filter(w => sameFile(w, item.file, baseDir, cwd)
-            && (!item.window || w.id === item.window));
-        if (!fileWindows.length) {
-            failed.push({ ...where, error: item.window
-                ? `window "${item.window}" does not show ${item.file}`
-                : `${item.file} is not on this canvas` });
+        const resolved = resolveLineTargets(data, item, baseDir, cwd);
+        if (resolved.error) {
+            failed.push({ ...where, error: resolved.error });
             continue;
         }
-        const targets = [];
-        for (const win of fileWindows) {
-            const lines = codeLines(win);
-            const diff = diffLines(win, lines);
-            let kind = null;
-            if (isBaseContent(win)) {
-                // old-file line numbers: only reachable as a removed line
-                kind = item.diff === 'removed' && lines.includes(line) ? 'line' : null;
-            } else if (item.diff === 'removed') {
-                kind = diff.removed.includes(line) ? 'removed' : null;
-            } else if (diff.added.includes(line)) {
-                kind = 'added';
-            } else if (item.diff !== 'added' && lines.includes(line)) {
-                kind = 'line';
-            }
-            if (kind) {
-                targets.push({ win, kind, removed: item.diff === 'removed' });
-            }
-        }
-        if (!targets.length) {
-            const ranges = fileWindows.map(w => {
-                const s = windowSummary(w);
-                return `${s.id} ${s.startLine}-${s.endLine}`
-                    + (s.baseContent ? ' (deleted content: old line numbers, use --diff removed)'
-                        : s.removedLines ? ` (removed: ${s.removedLines.join(',')})` : '');
-            });
-            failed.push({ ...where, error: `line ${line} is not shown on this canvas`
-                + (item.diff ? ` as a ${item.diff} line` : '') + `; windows of this file: ${ranges.join('; ')}` });
-            continue;
-        }
+        const targets = resolved.targets;
         for (const { win, kind, removed } of targets) {
             let previous;
             if (kind === 'line') {
@@ -356,11 +387,106 @@ function applyComments(jsonPath, items, options = {}) {
     }
 
     if (applied.length) {
-        const tmp = `${jsonPath}.tmp-${process.pid}`;
-        fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-        fs.renameSync(tmp, jsonPath);
+        writeCanvas(jsonPath, data);
     }
     return { path: jsonPath, applied, failed };
 }
 
-module.exports = { scanCanvasFiles, canvasBaseDir, describeCanvas, listCanvases, resolveCanvasArg, applyComments };
+/** `line`: N or "A-B" (inclusive) → the line numbers; null when it is neither. */
+function expandLineSpec(spec) {
+    if (typeof spec === 'number') {
+        return Number.isInteger(spec) ? [spec] : null;
+    }
+    const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(String(spec === undefined || spec === null ? '' : spec));
+    if (!m) {
+        return null;
+    }
+    const from = Number(m[1]);
+    const to = m[2] === undefined ? from : Number(m[2]);
+    if (to < from) {
+        return null;
+    }
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+}
+
+/**
+ * Highlight (or with `remove`, un-highlight) lines of one canvas JSON and write it back.
+ * Same addressing as applyComments (file + line, `diff: "removed"` for the old-numbered lines of a
+ * deleted-content window, `window` to pick one); `line` may be a range "A-B".
+ *
+ * @param {string} jsonPath
+ * @param {{file: string, line: number|string, diff?: 'added'|'removed', window?: string}[]} items
+ * @param {{remove?: boolean, cwd?: string}} options
+ * @returns {{path: string, applied: object[], failed: object[]}}
+ *   applied: {file, line, window, displayName, changed, diff?, diffShown?} — `changed: false` = it already was
+ *   (not) highlighted; `diffShown: true` = an added line: highlighted, but drawn in the diff color while the
+ *   diff is shown.
+ */
+function applyHighlights(jsonPath, items, options = {}) {
+    const cwd = options.cwd || process.cwd();
+    const data = readCanvas(jsonPath);
+    const baseDir = canvasBaseDir(jsonPath);
+    const applied = [];
+    const failed = [];
+    let changedAny = false;
+
+    for (const item of items) {
+        const lines = expandLineSpec(item.line);
+        if (!lines) {
+            failed.push({ file: item.file, line: item.line, error: 'line must be a positive number or a range "A-B"' });
+            continue;
+        }
+        for (const line of lines) {
+            const where = { file: item.file, line, ...(item.diff ? { diff: item.diff } : {}) };
+            const resolved = resolveLineTargets(data, { ...item, line }, baseDir, cwd);
+            if (resolved.error) {
+                failed.push({ ...where, error: resolved.error });
+                continue;
+            }
+            const removedLine = resolved.targets.find(t => t.kind === 'removed');
+            const targets = resolved.targets.filter(t => t.kind !== 'removed');
+            if (!targets.length && removedLine) {
+                failed.push({ ...where, error: `line ${line} is a removed line of a diff (${removedLine.win.id}): `
+                    + 'it is not part of the window\'s code and cannot be highlighted (comment it instead)' });
+                continue;
+            }
+            for (const { win, kind, removed } of targets) {
+                const set = new Set(Array.isArray(win.highlightLines) ? win.highlightLines : []);
+                const had = set.has(line);
+                if (options.remove) {
+                    set.delete(line);
+                } else {
+                    set.add(line);
+                }
+                const changed = had === !!options.remove;
+                if (changed) {
+                    changedAny = true;
+                    const sorted = [...set].sort((a, b) => a - b);
+                    if (sorted.length) {
+                        win.highlightLines = sorted;
+                    } else {
+                        delete win.highlightLines;
+                    }
+                }
+                applied.push({
+                    ...where,
+                    window: win.id,
+                    displayName: win.displayName,
+                    changed,
+                    ...(removed ? { diff: 'removed' } : {}),
+                    ...(kind === 'added' ? { diff: 'added', diffShown: true } : {}),
+                });
+            }
+        }
+    }
+
+    if (changedAny) {
+        writeCanvas(jsonPath, data);
+    }
+    return { path: jsonPath, applied, failed };
+}
+
+module.exports = {
+    scanCanvasFiles, canvasBaseDir, describeCanvas, listCanvases, resolveCanvasArg, applyComments, applyHighlights,
+    expandLineSpec,
+};

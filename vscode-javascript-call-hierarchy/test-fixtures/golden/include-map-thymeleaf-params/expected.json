@@ -1,0 +1,19 @@
+{
+  "nodes": [
+    "templates/fragments/layout.html",
+    "templates/fragments/nav.html",
+    "templates/owners/ownerDetails.html"
+  ],
+  "edges": [
+    {
+      "from": "templates/owners/ownerDetails.html",
+      "to": "templates/fragments/layout.html",
+      "line": 2
+    },
+    {
+      "from": "templates/owners/ownerDetails.html",
+      "to": "templates/fragments/nav.html",
+      "line": 4
+    }
+  ]
+}

@@ -103,8 +103,8 @@ function loadGlobalsSandbox() {
         'mergeSymbols', 'adoptWindowRefs', 'mergeSymbolIndex', 'buildSaveData', 'reanalyzeRoot',
         'mergeCallCanvasData', 'findConnectionsAtLine',
         'restoreDiffStates', 'applyDiffOverlayToWindow', 'clearDiffOverlay', 'setLineComment',
-        'removeLineComment', 'syncOriginalLineComment',
-        'normalizeCanvasFilters', 'hasCanvasFilters',
+        'removeLineComment', 'syncOriginalLineComment', 'refitFullHeightWindow',
+        'normalizeCanvasFilters', 'hasCanvasFilters', 'normalizeCommentDisplay',
     ];
     const code = names.map(n => {
         const f = extractTopLevelFunctionSimple(src, n);
@@ -122,10 +122,14 @@ function loadGlobalsSandbox() {
         toasts: [],
         document: { querySelector: () => container, getElementById: () => null },
         createWindow: () => ({}),
+        createWindowDeferred: () => ({}),
+        rebuildAllWindowElements() {},
         updateArrows() {}, updateContainerSize() {}, saveData() {}, renderViewportWindows() {},
         rerenderCodeArea() {}, addOrUpdateCommentBubble() {}, removeCommentBubble() {},
         rerenderCodeAreas() {}, resetLayout() {}, jumpToWindowWithOrigin() {}, showJumpPopupMenu() {},
+        relayouts: 0,
     };
+    sandbox.relayoutWindows = () => { sandbox.relayouts++; };
     sandbox.vscode = { postMessage: m => sandbox.posted.push(m) };
     sandbox.showToast = (msg, type) => sandbox.toasts.push({ msg, type });
     const script = new vm.Script(
@@ -325,6 +329,42 @@ const scenarios = {
             afterReload,
             afterClearDiff: comments(reloaded),
         };
+    },
+
+    // Not change-set specific: this sandbox is the one that runs setLineComment / removeLineComment as is.
+    // A full-height window's height follows its comments (all bubbles, or the tallest in the "focus" display).
+    'full-height-comment-refit'() {
+        const sb = loadGlobalsSandbox();
+        const win = (id, fullHeight) => sb.normalizeWindowData({
+            id, displayName: id, filePath: 'A.java', startLine: 1, fullHeight,
+            code: 'a();\nb();\nc();', position: { top: 0, left: 0, width: 600, height: 150 },
+        });
+        const data = { windows: [win('full', true), win('normal', false)], connections: [] };
+        sb.__set(data);
+        const steps = [];
+        const snap = label => steps.push({ label, full: data.windows[0].position.height,
+            normal: data.windows[1].position.height, relayouts: sb.relayouts });
+        snap('start');
+        sb.setLineComment('full', 1, 'one');
+        snap('add 1-line comment');
+        sb.setLineComment('full', 1, 'one\ntwo\nthree');
+        snap('edit to 3 lines');
+        sb.setLineComment('full', 2, 'other');
+        snap('add 2nd comment (sum)');
+        sb.setLineComment('full', 2, 'other');
+        snap('same text again: no change, no re-layout');
+        data.commentDisplay = 'focus';
+        sb.setLineComment('full', 3, 'x');
+        snap('focus display: add 3rd (tallest only)');
+        sb.removeLineComment('full', 1);
+        snap('focus display: remove the tallest');
+        delete data.commentDisplay;
+        sb.removeLineComment('full', 2);
+        sb.removeLineComment('full', 3);
+        snap('remove all');
+        sb.setLineComment('normal', 1, 'n');
+        snap('normal window: height not touched');
+        return steps;
     },
 };
 

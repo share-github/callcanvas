@@ -593,9 +593,11 @@ end
 
 --- The Claude Code skills :CallCanvasInstallSkill writes (skill/<name>/SKILL.md.tmpl).
 --- The templates are not `.md` because build-public.sh drops `*.md`.
-local SKILLS = { 'callcanvas-comment', 'callcanvas-index' }
+local SKILLS = { 'callcanvas-comment', 'callcanvas-highlight', 'callcanvas-index', 'callcanvas-open' }
 
---- Write the Claude Code skills (`callcanvas-comment`: comment on canvases, `callcanvas-index`: build /
+--- Write the Claude Code skills (`callcanvas-comment`: comment on canvases, `callcanvas-highlight`: highlight
+--- lines on canvases, `callcanvas-open`: open a canvas and hand the URL to the user (`{{HOST_ARGS}}` = this
+--- config's --host / --port, so a host the AI starts is reachable like one :CallCanvas starts), `callcanvas-index`: build /
 --- update the Java call index) from skill/<name>/SKILL.md.tmpl with this machine's CLI command filled
 --- in, so Claude Code in any repository can use them.
 --- Pure Lua file I/O: no shell, works the same in a container, on macOS and on Windows.
@@ -613,6 +615,13 @@ function M.install_skill(skills_dir)
   local node = vim.fn.exepath(M.config.node)
   node = (node ~= '' and slash(node)) or M.config.node
   local command = string.format('"%s" "%s"', node, slash(cli_path()))
+  local host_args = ''
+  if M.config.host then
+    host_args = host_args .. ' --host ' .. M.config.host
+  end
+  if M.config.port then
+    host_args = host_args .. ' --port ' .. tostring(M.config.port)
+  end
   local written = {}
   for _, name in ipairs(SKILLS) do
     local template = plugin_root() .. '/skill/' .. name .. '/SKILL.md.tmpl'
@@ -623,6 +632,7 @@ function M.install_skill(skills_dir)
     end
     for i, line in ipairs(lines) do
       lines[i] = line:gsub('{{CALLCANVAS}}', function() return command end)
+        :gsub('{{HOST_ARGS}}', function() return host_args end)
     end
     local dir = vim.fn.fnamemodify(skills_dir, ':p'):gsub('[/\\]$', '') .. '/' .. name
     vim.fn.mkdir(dir, 'p')

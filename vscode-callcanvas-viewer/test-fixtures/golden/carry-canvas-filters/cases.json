@@ -52,5 +52,48 @@
       "windows": [],
       "connections": []
     }
+  },
+  {
+    "label": "ルート再解析・ライブの作り直しでコメント表示モード（focus）を引き継ぐ",
+    "input": {
+      "oldJson": {
+        "commentDisplay": "focus",
+        "windows": []
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1"
+          }
+        ],
+        "connections": []
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1"
+        }
+      ],
+      "connections": [],
+      "commentDisplay": "focus"
+    }
+  },
+  {
+    "label": "コメント表示モードが focus 以外なら何も足さない",
+    "input": {
+      "oldJson": {
+        "commentDisplay": "always",
+        "windows": []
+      },
+      "newData": {
+        "windows": [],
+        "connections": []
+      }
+    },
+    "expected": {
+      "windows": [],
+      "connections": []
+    }
   }
 ]

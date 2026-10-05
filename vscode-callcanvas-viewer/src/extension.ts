@@ -20,6 +20,8 @@ import { getCommitChanges, getWorkbenchChanges, showCommitHashInput } from './gi
 import { openFileAtLine } from './fileNavigator';
 import { isChangeSetCanvas } from './changeSet';
 import { openChangeSet, refreshLiveChangeSet } from './changeSetCommand';
+import { isCollectionCanvas } from './collection';
+import { OpenCollectionArg, openCollection } from './collectionCommand';
 import { parseJacocoCoverage } from './coverageParser';
 
 export function activate(context: vscode.ExtensionContext) {
@@ -77,9 +79,11 @@ export function activate(context: vscode.ExtensionContext) {
         } catch { /* 無視 */ }
 
         // Create and show webview panel
-        const initialTitle = (jsonData.windows?.[0]?.displayName)
-            ? jsonData.windows[0].displayName.replace(/\s*#\s*/g, '#')
-            : 'CallCanvas Viewer';
+        const initialTitle = isCollectionCanvas(jsonData)
+            ? `集合 ${jsonData.metadata.collection.name || ''}`.trim()
+            : (jsonData.windows?.[0]?.displayName)
+                ? jsonData.windows[0].displayName.replace(/\s*#\s*/g, '#')
+                : 'CallCanvas Viewer';
         const panel = vscode.window.createWebviewPanel(
             'callcanvasViewer',
             initialTitle,
@@ -476,6 +480,9 @@ export function activate(context: vscode.ExtensionContext) {
     let disposableOpenChangeSet = vscode.commands.registerCommand('callcanvas.openChangeSet', async (target?: string) => {
         await openChangeSet((jsonPath) => openViewerWithJsonPath(jsonPath, context), target);
     });
+    // API Command: callcanvas.openCollection（渡されたファイル・行を 1 枚の集合キャンバスにして開く。UI なし。AI が CLI 経由で呼ぶ）
+    let disposableOpenCollection = vscode.commands.registerCommand('callcanvas.openCollection',
+        (arg?: OpenCollectionArg) => openCollection((jsonPath) => openViewerWithJsonPath(jsonPath, context), arg));
     // API Command: ライブの変更集合を今の作業ツリーで作り直して <json>.pending に書く（UI なし。nvim ホストが呼ぶ）
     let disposableRefreshLive = vscode.commands.registerCommand('callcanvas.refreshLiveChangeSet',
         (jsonPath: string, since?: string) => refreshLiveChangeSet(jsonPath, since));
@@ -491,6 +498,7 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(disposableReloadFromJson);
     context.subscriptions.push(disposableOpenChangeSet);
     context.subscriptions.push(disposableRefreshLive);
+    context.subscriptions.push(disposableOpenCollection);
 }
 
 async function loadCoverageReportForPanel(panel: vscode.WebviewPanel): Promise<void> {
@@ -768,6 +776,10 @@ async function reanalyzeRootMethod(
 
     if (isChangeSetCanvas(currentJson)) {
         vscode.window.showWarningMessage('変更集合キャンバスはルート再解析の対象外です（「CallCanvas: Open Change Set」で作り直してください）');
+        return;
+    }
+    if (isCollectionCanvas(currentJson)) {
+        vscode.window.showWarningMessage('集合キャンバスはルート再解析の対象外です（同じ名前で開き直すと作り直します）');
         return;
     }
 

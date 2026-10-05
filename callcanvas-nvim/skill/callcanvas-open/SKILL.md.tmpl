@@ -1,0 +1,98 @@
+---
+name: callcanvas-open
+description: Open a CallCanvas canvas for the user — a call-hierarchy diagram of a method (Java / JavaScript / TypeScript), a change-set diagram of a commit, the uncommitted changes or live AI work, or a collection canvas of files you gathered (e.g. a controller method with its Thymeleaf templates and scripts) — and give them the browser URL. Use when asked to open / show / visualize something "in callcanvas" / "on a canvas", to draw the call hierarchy of a method, to show a commit's or the working tree's changes as a canvas, or to put a feature's related files (end to end, controller to template) on one canvas.
+---
+
+# CallCanvas: open a canvas
+
+CallCanvas draws code as a canvas in the browser: one window per method, connected by calls.
+You open a canvas with the CLI below; it analyses the code, starts the CallCanvas host for the
+project when none is running, and prints the URL. **Give that URL to the user** — they open it in
+their browser (you cannot open it for them, and there is no clipboard from your shell).
+
+```
+CALLCANVAS = {{CALLCANVAS}}
+HOST_ARGS ={{HOST_ARGS}}
+```
+
+Run every command from the project (repository) directory, or pass `--root <dir>`. Always pass
+the HOST_ARGS shown above (when not empty): they are the address the user's browser reaches the
+host on (for example a port a container publishes). They only matter when the host starts.
+
+## The call hierarchy of a method
+
+```bash
+{{CALLCANVAS}} open --file src/main/java/com/example/OrderService.java --line 42{{HOST_ARGS}}
+```
+
+- `--line`: a line inside the method (its declaration line is safest). Read the file first.
+- Java, JavaScript and TypeScript files. The root window is that method; the methods it calls
+  (all the way down) are the other windows.
+- Java needs the project compiled (`target/classes` / `build/classes`); when the output says so,
+  tell the user (build it only if they want you to). A call index makes it faster — the
+  callcanvas-index skill builds one.
+- It prints one URL (`http://…/k/<key>/<canvas>`). The canvas JSON is saved under
+  `build/call-hierarchy-output/` and opening the same method again reuses it.
+
+## Changes as a canvas (change set)
+
+```bash
+{{CALLCANVAS}} changeset <commit>{{HOST_ARGS}}     # that commit's changes (against its first parent)
+{{CALLCANVAS}} changeset workbench{{HOST_ARGS}}    # the uncommitted changes (git diff HEAD)
+{{CALLCANVAS}} changeset live{{HOST_ARGS}}         # follows the working tree from now on (your edits)
+```
+
+Always give the target: without one it would ask the user in Neovim. There are no ranges
+(`a..b`): one commit or the workbench. `live` rebuilds as you edit when the user installed the
+CallCanvas hooks; the user takes each rebuild in from the canvas's badge.
+No changes = an error saying so (nothing is opened).
+
+## A feature's files on one canvas (collection)
+
+CallCanvas does not infer which template a controller returns or which script a page loads — that
+is your job. Gather the related files (read the code: the controller's return value / view name,
+the templates it renders and their fragments, the scripts they load, config, SQL …) and pass them:
+
+```json
+[
+  {"file": "src/main/java/com/example/OwnerController.java", "line": 168},
+  {"file": "src/main/resources/templates/owners/ownerDetails.html"},
+  {"file": "src/main/resources/templates/fragments/layout.html"},
+  {"file": "src/main/resources/static/js/owner.js", "line": 12}
+]
+```
+
+```bash
+{{CALLCANVAS}} collection --batch /tmp/callcanvas-collection.json --name owner-details{{HOST_ARGS}}
+```
+
+- A Java / JS / TS file **with a line** = the call hierarchy rooted at the method there (the same
+  analysis as `open`). Any other file (templates, xml, sql, properties …), or a file without a line,
+  = one window with the whole file. Roots that share callees end up in one island.
+- The templates you pass are linked by their includes (th:replace / th:insert, JSP / FreeMarker
+  includes …) — only between files you passed. Nothing else is linked: explain the relations (this
+  controller returns that template, this button calls that script) with comments
+  (callcanvas-comment skill) on the lines that make them.
+- `--name` names the canvas (`集合 <name>`) and its file
+  (`build/call-hierarchy-output/callcanvas_collection_<name>.json`); the same name again rebuilds it.
+- It prints the URL; items it could not draw follow as `FAILED <file[:line]> — <reason>` (exit 1;
+  the rest is still drawn: a Java / JS / TS line without a method is drawn as the whole file).
+  Fix and run again with the same name.
+
+## After opening
+
+- Tell the user the URL. A browser tab already on the host's `/` page follows the newest canvas
+  and switches by itself; a tab on a `/k/…` or `/c/…` URL stays on its canvas.
+- You can then comment on it (callcanvas-comment skill) and highlight lines
+  (callcanvas-highlight skill); the user reloads the tab to see those.
+- `{{CALLCANVAS}} status` shows the running host and its canvases.
+- The host started this way has no editor to end with. It stops 5 minutes after the last browser
+  tab closes, but **not while no tab has ever opened it**. When the user does not want the canvas
+  after all, or is done with it, stop the host: `{{CALLCANVAS}} stop`.
+
+## Errors
+
+- `EADDRINUSE` / the host did not start: another project's CallCanvas host holds the port. Tell
+  the user (it is usually their Neovim's; `{{CALLCANVAS}} status --root <that project>` / `stop`).
+  Do not pick another port: the browser can only reach the configured one.
+- `Analysis failed: …`: report the message (not compiled, no method at that line, …).

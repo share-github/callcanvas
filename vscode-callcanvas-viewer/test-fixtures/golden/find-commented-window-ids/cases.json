@@ -1,0 +1,235 @@
+[
+  {
+    "label": "Window with a line comment",
+    "input": {
+      "windows": [
+        {
+          "id": "w1",
+          "code": [
+            {
+              "line": 1,
+              "content": "a();"
+            },
+            {
+              "line": 2,
+              "content": "b();",
+              "comment": "note"
+            }
+          ]
+        },
+        {
+          "id": "w2",
+          "code": [
+            {
+              "line": 1,
+              "content": "c();"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "w1"
+    ]
+  },
+  {
+    "label": "Blank / whitespace-only comment is not a comment",
+    "input": {
+      "windows": [
+        {
+          "id": "w1",
+          "code": [
+            {
+              "line": 1,
+              "content": "a();",
+              "comment": ""
+            }
+          ]
+        },
+        {
+          "id": "w2",
+          "code": [
+            {
+              "line": 1,
+              "content": "b();",
+              "comment": "  \n "
+            }
+          ]
+        }
+      ]
+    },
+    "expected": []
+  },
+  {
+    "label": "Non-string comment is ignored",
+    "input": {
+      "windows": [
+        {
+          "id": "w1",
+          "code": [
+            {
+              "line": 1,
+              "content": "a();",
+              "comment": null
+            }
+          ]
+        },
+        {
+          "id": "w2",
+          "code": [
+            {
+              "line": 1,
+              "content": "b();",
+              "comment": 42
+            }
+          ]
+        }
+      ]
+    },
+    "expected": []
+  },
+  {
+    "label": "Diff added / removed line comments count",
+    "input": {
+      "windows": [
+        {
+          "id": "w1",
+          "code": [
+            {
+              "line": 3,
+              "content": "old();",
+              "diffType": "removed",
+              "comment": "why removed"
+            }
+          ]
+        },
+        {
+          "id": "w2",
+          "code": [
+            {
+              "line": 3,
+              "content": "new();",
+              "diffType": "added",
+              "comment": "why added"
+            }
+          ]
+        },
+        {
+          "id": "w3",
+          "code": [
+            {
+              "line": 3,
+              "content": "x();",
+              "diffType": "added"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "w1",
+      "w2"
+    ]
+  },
+  {
+    "label": "Multi-line comment",
+    "input": {
+      "windows": [
+        {
+          "id": "w1",
+          "code": [
+            {
+              "line": 5,
+              "content": "a();",
+              "comment": "line1\nline2"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "w1"
+    ]
+  },
+  {
+    "label": "Window order is preserved",
+    "input": {
+      "windows": [
+        {
+          "id": "w3",
+          "code": [
+            {
+              "line": 1,
+              "content": "",
+              "comment": "c"
+            }
+          ]
+        },
+        {
+          "id": "w1",
+          "code": [
+            {
+              "line": 1,
+              "content": "",
+              "comment": "a"
+            }
+          ]
+        },
+        {
+          "id": "w2",
+          "code": [
+            {
+              "line": 1,
+              "content": ""
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "w3",
+      "w1"
+    ]
+  },
+  {
+    "label": "Window without code / non-array code",
+    "input": {
+      "windows": [
+        {
+          "id": "w1"
+        },
+        {
+          "id": "w2",
+          "code": "string code"
+        },
+        {
+          "id": "w3",
+          "code": [
+            {
+              "line": 1,
+              "content": "a();",
+              "comment": "ok"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": [
+      "w3"
+    ]
+  },
+  {
+    "label": "Null / empty input",
+    "input": {
+      "windows": null
+    },
+    "expected": []
+  },
+  {
+    "label": "No windows",
+    "input": {
+      "windows": []
+    },
+    "expected": []
+  }
+]

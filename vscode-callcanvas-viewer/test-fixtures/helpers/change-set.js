@@ -159,4 +159,4 @@ function validate(input) {
     return changeSet().validateChangeSetCanvas(input.canvas, input.inputPaths);
 }
 
-module.exports = { composeAndCheck, composeClientside, javaMethods, validate };
+module.exports = { composeAndCheck, composeClientside, javaMethods, validate, loadTs };

@@ -229,6 +229,10 @@ export function buildReanalysisPlan(currentJson: any): ReanalysisPlan | null {
     if (meta && typeof meta === 'object' && meta.changeSet && typeof meta.changeSet === 'object') {
         return null;
     }
+    // 集合キャンバス（metadata.collection）も同じ（root が複数・ファイル単位を含む。開き直すと作り直す）
+    if (meta && typeof meta === 'object' && meta.collection && typeof meta.collection === 'object') {
+        return null;
+    }
     const windows = (currentJson && Array.isArray(currentJson.windows)) ? currentJson.windows : [];
     if (windows.length === 0) {
         return null;
@@ -343,8 +347,9 @@ export function withAnalysisMetadata(data: any, record: AnalysisRecord): any {
 }
 
 /**
- * Keep the canvas filter (`filters`: windows the person hid on the canvas) on a canvas regenerated from scratch
- * (ルート再解析, live change set refresh). The filter is the person's intent for this canvas, not analysis output.
+ * Keep the canvas filter (`filters`: windows the person hid on the canvas) and the comment display mode
+ * (`commentDisplay`) on a canvas regenerated from scratch (ルート再解析, live change set refresh).
+ * Both are the person's intent for this canvas, not analysis output.
  */
 export function carryCanvasFilters(oldJson: any, newData: any): any {
     if (!newData || typeof newData !== 'object') {
@@ -353,6 +358,9 @@ export function carryCanvasFilters(oldJson: any, newData: any): any {
     const filters = oldJson && oldJson.filters;
     if (filters && typeof filters === 'object' && !Array.isArray(filters)) {
         newData.filters = filters;
+    }
+    if (oldJson && oldJson.commentDisplay === 'focus') {
+        newData.commentDisplay = 'focus';
     }
     return newData;
 }

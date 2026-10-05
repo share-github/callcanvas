@@ -84,18 +84,20 @@ function extractJspIncludes(content: string, directives: IncludeDirective[]): vo
 function extractThymeleafIncludes(content: string, directives: IncludeDirective[]): void {
     // th:replace / th:insert / th:include (and data-th- variants)
     // Values: "templateName :: fragment", "~{templateName :: fragment}", "templateName"
+    // The value ends at the quote that opened it: fragment parameters may hold the other quote
+    // (th:replace="~{fragments/layout :: layout (~{::body},'owners')}").
     const attrs = [
-        /(?:th:|data-th-)replace\s*=\s*["']([^"']+)["']/gi,
-        /(?:th:|data-th-)insert\s*=\s*["']([^"']+)["']/gi,
-        /(?:th:|data-th-)include\s*=\s*["']([^"']+)["']/gi,
+        /(?:th:|data-th-)replace\s*=\s*(["'])(.*?)\1/gis,
+        /(?:th:|data-th-)insert\s*=\s*(["'])(.*?)\1/gis,
+        /(?:th:|data-th-)include\s*=\s*(["'])(.*?)\1/gis,
     ];
 
     for (const regex of attrs) {
         let m: RegExpExecArray | null;
         while ((m = regex.exec(content)) !== null) {
-            const raw = m[1];
-            // Strip ~{...} wrapper
-            const inner = raw.replace(/^~\{(.*)\}$/, '$1').trim();
+            const raw = m[2].trim();
+            // Strip the outer ~{...} (the parameters may contain ~{...} of their own)
+            const inner = raw.startsWith('~{') ? raw.slice(2).replace(/\}\s*$/, '').trim() : raw;
             // Extract template name (before " :: ")
             const templateName = inner.split('::')[0].trim();
             if (templateName && templateName !== 'this') {

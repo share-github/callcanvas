@@ -1,0 +1,597 @@
+[
+  {
+    "label": "常に表示: すべての吹き出しの合計",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "a();",
+            "comment": "one"
+          },
+          {
+            "line": 2,
+            "content": "b();",
+            "comment": "l1\nl2\nl3"
+          },
+          {
+            "line": 3,
+            "content": "c();"
+          }
+        ]
+      },
+      "commentDisplay": null
+    },
+    "expected": 277
+  },
+  {
+    "label": "常に表示（明示）",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "a();",
+            "comment": "one"
+          },
+          {
+            "line": 2,
+            "content": "b();",
+            "comment": "l1\nl2\nl3"
+          },
+          {
+            "line": 3,
+            "content": "c();"
+          }
+        ]
+      },
+      "commentDisplay": "always"
+    },
+    "expected": 277
+  },
+  {
+    "label": "フォーカス行のみ: いちばん高い吹き出し 1 つ分",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "a();",
+            "comment": "one"
+          },
+          {
+            "line": 2,
+            "content": "b();",
+            "comment": "l1\nl2\nl3"
+          },
+          {
+            "line": 3,
+            "content": "c();"
+          }
+        ]
+      },
+      "commentDisplay": "focus"
+    },
+    "expected": 224
+  },
+  {
+    "label": "フォーカス行のみ: 長いウィンドウ・コメント 3 つ",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "x();",
+            "comment": "c1"
+          },
+          {
+            "line": 2,
+            "content": "x();"
+          },
+          {
+            "line": 3,
+            "content": "x();"
+          },
+          {
+            "line": 4,
+            "content": "x();"
+          },
+          {
+            "line": 5,
+            "content": "x();"
+          },
+          {
+            "line": 6,
+            "content": "x();"
+          },
+          {
+            "line": 7,
+            "content": "x();"
+          },
+          {
+            "line": 8,
+            "content": "x();"
+          },
+          {
+            "line": 9,
+            "content": "x();"
+          },
+          {
+            "line": 10,
+            "content": "x();"
+          },
+          {
+            "line": 11,
+            "content": "x();",
+            "comment": "c2\nc2"
+          },
+          {
+            "line": 12,
+            "content": "x();"
+          },
+          {
+            "line": 13,
+            "content": "x();"
+          },
+          {
+            "line": 14,
+            "content": "x();"
+          },
+          {
+            "line": 15,
+            "content": "x();"
+          },
+          {
+            "line": 16,
+            "content": "x();"
+          },
+          {
+            "line": 17,
+            "content": "x();"
+          },
+          {
+            "line": 18,
+            "content": "x();"
+          },
+          {
+            "line": 19,
+            "content": "x();"
+          },
+          {
+            "line": 20,
+            "content": "x();"
+          },
+          {
+            "line": 21,
+            "content": "x();",
+            "comment": "c3"
+          },
+          {
+            "line": 22,
+            "content": "x();"
+          },
+          {
+            "line": 23,
+            "content": "x();"
+          },
+          {
+            "line": 24,
+            "content": "x();"
+          },
+          {
+            "line": 25,
+            "content": "x();"
+          },
+          {
+            "line": 26,
+            "content": "x();"
+          },
+          {
+            "line": 27,
+            "content": "x();"
+          },
+          {
+            "line": 28,
+            "content": "x();"
+          },
+          {
+            "line": 29,
+            "content": "x();"
+          },
+          {
+            "line": 30,
+            "content": "x();"
+          },
+          {
+            "line": 31,
+            "content": "x();"
+          },
+          {
+            "line": 32,
+            "content": "x();"
+          },
+          {
+            "line": 33,
+            "content": "x();"
+          },
+          {
+            "line": 34,
+            "content": "x();"
+          },
+          {
+            "line": 35,
+            "content": "x();"
+          },
+          {
+            "line": 36,
+            "content": "x();"
+          },
+          {
+            "line": 37,
+            "content": "x();"
+          },
+          {
+            "line": 38,
+            "content": "x();"
+          },
+          {
+            "line": 39,
+            "content": "x();"
+          },
+          {
+            "line": 40,
+            "content": "x();"
+          }
+        ]
+      },
+      "commentDisplay": "focus"
+    },
+    "expected": 947
+  },
+  {
+    "label": "常に表示: 長いウィンドウ・コメント 3 つ",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "x();",
+            "comment": "c1"
+          },
+          {
+            "line": 2,
+            "content": "x();"
+          },
+          {
+            "line": 3,
+            "content": "x();"
+          },
+          {
+            "line": 4,
+            "content": "x();"
+          },
+          {
+            "line": 5,
+            "content": "x();"
+          },
+          {
+            "line": 6,
+            "content": "x();"
+          },
+          {
+            "line": 7,
+            "content": "x();"
+          },
+          {
+            "line": 8,
+            "content": "x();"
+          },
+          {
+            "line": 9,
+            "content": "x();"
+          },
+          {
+            "line": 10,
+            "content": "x();"
+          },
+          {
+            "line": 11,
+            "content": "x();",
+            "comment": "c2\nc2"
+          },
+          {
+            "line": 12,
+            "content": "x();"
+          },
+          {
+            "line": 13,
+            "content": "x();"
+          },
+          {
+            "line": 14,
+            "content": "x();"
+          },
+          {
+            "line": 15,
+            "content": "x();"
+          },
+          {
+            "line": 16,
+            "content": "x();"
+          },
+          {
+            "line": 17,
+            "content": "x();"
+          },
+          {
+            "line": 18,
+            "content": "x();"
+          },
+          {
+            "line": 19,
+            "content": "x();"
+          },
+          {
+            "line": 20,
+            "content": "x();"
+          },
+          {
+            "line": 21,
+            "content": "x();",
+            "comment": "c3"
+          },
+          {
+            "line": 22,
+            "content": "x();"
+          },
+          {
+            "line": 23,
+            "content": "x();"
+          },
+          {
+            "line": 24,
+            "content": "x();"
+          },
+          {
+            "line": 25,
+            "content": "x();"
+          },
+          {
+            "line": 26,
+            "content": "x();"
+          },
+          {
+            "line": 27,
+            "content": "x();"
+          },
+          {
+            "line": 28,
+            "content": "x();"
+          },
+          {
+            "line": 29,
+            "content": "x();"
+          },
+          {
+            "line": 30,
+            "content": "x();"
+          },
+          {
+            "line": 31,
+            "content": "x();"
+          },
+          {
+            "line": 32,
+            "content": "x();"
+          },
+          {
+            "line": 33,
+            "content": "x();"
+          },
+          {
+            "line": 34,
+            "content": "x();"
+          },
+          {
+            "line": 35,
+            "content": "x();"
+          },
+          {
+            "line": 36,
+            "content": "x();"
+          },
+          {
+            "line": 37,
+            "content": "x();"
+          },
+          {
+            "line": 38,
+            "content": "x();"
+          },
+          {
+            "line": 39,
+            "content": "x();"
+          },
+          {
+            "line": 40,
+            "content": "x();"
+          }
+        ]
+      },
+      "commentDisplay": "always"
+    },
+    "expected": 1053
+  },
+  {
+    "label": "コメント無しはモードによらず同じ",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "x"
+          },
+          {
+            "line": 2,
+            "content": "x"
+          },
+          {
+            "line": 3,
+            "content": "x"
+          },
+          {
+            "line": 4,
+            "content": "x"
+          },
+          {
+            "line": 5,
+            "content": "x"
+          },
+          {
+            "line": 6,
+            "content": "x"
+          },
+          {
+            "line": 7,
+            "content": "x"
+          },
+          {
+            "line": 8,
+            "content": "x"
+          },
+          {
+            "line": 9,
+            "content": "x"
+          },
+          {
+            "line": 10,
+            "content": "x"
+          },
+          {
+            "line": 11,
+            "content": "x"
+          },
+          {
+            "line": 12,
+            "content": "x"
+          },
+          {
+            "line": 13,
+            "content": "x"
+          },
+          {
+            "line": 14,
+            "content": "x"
+          },
+          {
+            "line": 15,
+            "content": "x"
+          },
+          {
+            "line": 16,
+            "content": "x"
+          },
+          {
+            "line": 17,
+            "content": "x"
+          },
+          {
+            "line": 18,
+            "content": "x"
+          },
+          {
+            "line": 19,
+            "content": "x"
+          },
+          {
+            "line": 20,
+            "content": "x"
+          },
+          {
+            "line": 21,
+            "content": "x"
+          },
+          {
+            "line": 22,
+            "content": "x"
+          },
+          {
+            "line": 23,
+            "content": "x"
+          },
+          {
+            "line": 24,
+            "content": "x"
+          },
+          {
+            "line": 25,
+            "content": "x"
+          },
+          {
+            "line": 26,
+            "content": "x"
+          },
+          {
+            "line": 27,
+            "content": "x"
+          },
+          {
+            "line": 28,
+            "content": "x"
+          },
+          {
+            "line": 29,
+            "content": "x"
+          },
+          {
+            "line": 30,
+            "content": "x"
+          }
+        ]
+      },
+      "commentDisplay": "focus"
+    },
+    "expected": 677
+  },
+  {
+    "label": "不正なモードは常に表示",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "a();",
+            "comment": "one"
+          },
+          {
+            "line": 2,
+            "content": "b();",
+            "comment": "l1\nl2\nl3"
+          },
+          {
+            "line": 3,
+            "content": "c();"
+          }
+        ]
+      },
+      "commentDisplay": "bogus"
+    },
+    "expected": 277
+  },
+  {
+    "label": "コメント 1 つなら常に表示と同じ高さ",
+    "input": {
+      "windowData": {
+        "code": [
+          {
+            "line": 1,
+            "content": "a",
+            "comment": "c"
+          }
+        ]
+      },
+      "commentDisplay": "focus"
+    },
+    "expected": 150
+  }
+]

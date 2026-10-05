@@ -2,7 +2,7 @@
     "name": "callcanvas-viewer",
     "displayName": "CallCanvas Code Navigation Viewer",
     "description": "Visualize call hierarchies and navigate code with CallCanvas viewer",
-    "version": "0.2.12",
+    "version": "0.2.16",
     "publisher": "share-github",
     "license": "MIT",
     "author": "share-github",
@@ -23,7 +23,8 @@
         "onCommand:callcanvas.loadCoverageReport",
         "onCommand:callcanvas.clearCoverage",
         "onCommand:callcanvas.reloadFromJson",
-        "onCommand:callcanvas.openChangeSet"
+        "onCommand:callcanvas.openChangeSet",
+        "onCommand:callcanvas.openCollection"
     ],
     "main": "./out/extension.js",
     "contributes": {

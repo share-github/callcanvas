@@ -1,0 +1,840 @@
+[
+  {
+    "label": "Java の root＋渡したテンプレート（include で島）＋properties（その他）＋無いファイル＋メソッドの無い行（ファイル全体で出して error）。渡していないテンプレートへの include は引かない",
+    "input": {
+      "name": "owner-details",
+      "items": [
+        {
+          "file": "src/main/java/Ctl.java",
+          "line": 10
+        },
+        {
+          "file": "src/main/resources/templates/owners/details.html"
+        },
+        {
+          "file": "src/main/resources/templates/fragments/layout.html"
+        },
+        {
+          "file": "src/main/resources/application.properties"
+        },
+        {
+          "file": "src/main/resources/templates/nope.html"
+        },
+        {
+          "file": "src/main/java/Ctl.java",
+          "line": 2
+        }
+      ],
+      "contents": {
+        "src/main/java/Ctl.java": "package x;\n\n\n\n\n\n\n\n\npublic ModelAndView show(int id) {\n  Owner o = repo.find(id);\n  return new ModelAndView(\"owners/details\");\n}",
+        "src/main/resources/templates/owners/details.html": "<html th:replace=\"~{fragments/layout :: layout(~{::body},'owners')}\">\n<body></body>\n</html>",
+        "src/main/resources/templates/fragments/layout.html": "<html th:fragment=\"layout(t, m)\"></html>",
+        "src/main/resources/application.properties": "spring.thymeleaf.cache=false",
+        "src/main/resources/templates/nope.html": null
+      },
+      "analyses": {
+        "src/main/java/Ctl.java:10": {
+          "success": true,
+          "data": {
+            "windows": [
+              {
+                "id": "window-1",
+                "displayName": "Ctl # show",
+                "filePath": "src/main/java/Ctl.java",
+                "startLine": 10,
+                "code": "public ModelAndView show(int id) {\n  Owner o = repo.find(id);\n  return new ModelAndView(\"owners/details\");\n}"
+              },
+              {
+                "id": "window-2",
+                "displayName": "Repo # find",
+                "filePath": "src/main/java/Repo.java",
+                "startLine": 5,
+                "code": "Owner find(int id) {\n  return db.get(id);\n}"
+              }
+            ],
+            "connections": [
+              {
+                "from": "window-1",
+                "to": "window-2",
+                "callLine": 11,
+                "callEndLine": 11,
+                "callEndCol": 26
+              }
+            ],
+            "metadata": {
+              "analysis": {
+                "rootWindowId": "window-1"
+              }
+            },
+            "symbols": {
+              "Owner": {
+                "kind": "type",
+                "displayName": "Owner",
+                "filePath": "src/main/java/Owner.java",
+                "line": 3
+              }
+            }
+          }
+        },
+        "src/main/java/Ctl.java:2": {
+          "success": false,
+          "error": "2 行にメソッドがありません"
+        }
+      },
+      "includeEdges": [
+        {
+          "from": "src/main/resources/templates/owners/details.html",
+          "to": "src/main/resources/templates/fragments/layout.html",
+          "line": 1
+        },
+        {
+          "from": "src/main/resources/templates/owners/details.html",
+          "to": "src/main/resources/templates/fragments/footer.html",
+          "line": 2
+        }
+      ]
+    },
+    "expected": {
+      "errors": [
+        "src/main/resources/templates/nope.html — ファイルがありません（読めません）",
+        "src/main/java/Ctl.java:2 — 呼び出し階層を作れませんでした（2 行にメソッドがありません）。ファイル全体で表示します"
+      ],
+      "problems": [],
+      "groups": [
+        {
+          "id": "blk-java",
+          "kind": "java",
+          "label": "Java"
+        },
+        {
+          "id": "col-isl-1",
+          "kind": "island",
+          "parent": "blk-java",
+          "label": "島 1: Ctl # show"
+        },
+        {
+          "id": "blk-clientside",
+          "kind": "clientside",
+          "label": "Clientside (HTML/JS/TS)"
+        },
+        {
+          "id": "col-isl-2",
+          "kind": "island",
+          "parent": "blk-clientside",
+          "label": "島 2: details.html …"
+        },
+        {
+          "id": "blk-other",
+          "kind": "other",
+          "label": "その他"
+        }
+      ],
+      "windows": [
+        {
+          "id": "cm-9cf4592fbfe9",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "Ctl # show",
+          "filePath": "src/main/java/Ctl.java",
+          "startLine": 10
+        },
+        {
+          "id": "cm-b4a8d1d4c218",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "Repo # find",
+          "filePath": "src/main/java/Repo.java",
+          "startLine": 5
+        },
+        {
+          "id": "f-1c82a824d129",
+          "group": "col-isl-2",
+          "windowType": "file",
+          "displayName": "details.html",
+          "filePath": "src/main/resources/templates/owners/details.html",
+          "startLine": 1
+        },
+        {
+          "id": "f-2f35854e0f7d",
+          "group": "col-isl-2",
+          "windowType": "file",
+          "displayName": "layout.html",
+          "filePath": "src/main/resources/templates/fragments/layout.html",
+          "startLine": 1
+        },
+        {
+          "id": "f-7f45586b2d10",
+          "group": "blk-other",
+          "windowType": "file",
+          "displayName": "application.properties",
+          "filePath": "src/main/resources/application.properties",
+          "startLine": 1
+        },
+        {
+          "id": "f-ce071baebb9b",
+          "group": "blk-java",
+          "windowType": "file",
+          "displayName": "Ctl.java",
+          "filePath": "src/main/java/Ctl.java",
+          "startLine": 1,
+          "label": "呼び出し階層を作れなかったためファイル全体"
+        }
+      ],
+      "connections": [
+        {
+          "from": "cm-9cf4592fbfe9",
+          "to": "cm-b4a8d1d4c218",
+          "callLine": 11,
+          "callEndLine": 11,
+          "callEndCol": 26
+        },
+        {
+          "from": "f-1c82a824d129",
+          "to": "f-2f35854e0f7d",
+          "callLine": 1,
+          "callEndLine": 1
+        }
+      ],
+      "items": [
+        {
+          "file": "src/main/java/Ctl.java",
+          "line": 10,
+          "block": "java",
+          "windows": [
+            "cm-9cf4592fbfe9"
+          ]
+        },
+        {
+          "file": "src/main/resources/templates/owners/details.html",
+          "block": "clientside",
+          "windows": [
+            "f-1c82a824d129"
+          ]
+        },
+        {
+          "file": "src/main/resources/templates/fragments/layout.html",
+          "block": "clientside",
+          "windows": [
+            "f-2f35854e0f7d"
+          ]
+        },
+        {
+          "file": "src/main/resources/application.properties",
+          "block": "other",
+          "windows": [
+            "f-7f45586b2d10"
+          ]
+        },
+        {
+          "file": "src/main/resources/templates/nope.html",
+          "block": "clientside",
+          "windows": [],
+          "error": "ファイルがありません（読めません）"
+        },
+        {
+          "file": "src/main/java/Ctl.java",
+          "line": 2,
+          "block": "java",
+          "windows": [
+            "f-ce071baebb9b"
+          ],
+          "error": "呼び出し階層を作れませんでした（2 行にメソッドがありません）。ファイル全体で表示します"
+        }
+      ],
+      "symbols": {
+        "Owner": {
+          "kind": "type",
+          "displayName": "Owner",
+          "filePath": "src/main/java/Owner.java",
+          "line": 3
+        }
+      },
+      "symbolIndex": null
+    }
+  },
+  {
+    "label": "呼び出し先を共有する root は同じ島（共有するウィンドウ・接続は 1 つ）、共有しない root は別の島。symbols は先勝ち",
+    "input": {
+      "items": [
+        {
+          "file": "src/A.java",
+          "line": 3
+        },
+        {
+          "file": "src/B.java",
+          "line": 4
+        },
+        {
+          "file": "src/C.java",
+          "line": 1
+        }
+      ],
+      "contents": {
+        "src/A.java": "x",
+        "src/B.java": "x",
+        "src/C.java": "x"
+      },
+      "analyses": {
+        "src/A.java:3": {
+          "success": true,
+          "data": {
+            "windows": [
+              {
+                "id": "window-1",
+                "displayName": "A # a",
+                "filePath": "src/A.java",
+                "startLine": 3,
+                "code": "void a() { s(); }"
+              },
+              {
+                "id": "window-2",
+                "displayName": "S # s",
+                "filePath": "src/S.java",
+                "startLine": 7,
+                "code": "void s() { t(); }"
+              },
+              {
+                "id": "window-3",
+                "displayName": "T # t",
+                "filePath": "src/T.java",
+                "startLine": 2,
+                "code": "void t() {}"
+              }
+            ],
+            "connections": [
+              {
+                "from": "window-1",
+                "to": "window-2",
+                "callLine": 3
+              },
+              {
+                "from": "window-2",
+                "to": "window-3",
+                "callLine": 7
+              }
+            ],
+            "metadata": {
+              "analysis": {
+                "rootWindowId": "window-1"
+              }
+            },
+            "symbols": {
+              "K": {
+                "kind": "type",
+                "displayName": "K",
+                "filePath": "src/K.java",
+                "line": 1
+              }
+            }
+          }
+        },
+        "src/B.java:4": {
+          "success": true,
+          "data": {
+            "windows": [
+              {
+                "id": "window-1",
+                "displayName": "B # b",
+                "filePath": "src/B.java",
+                "startLine": 4,
+                "code": "void b() { s(); }"
+              },
+              {
+                "id": "window-2",
+                "displayName": "S # s",
+                "filePath": "src/S.java",
+                "startLine": 7,
+                "code": "void s() { t(); }"
+              },
+              {
+                "id": "window-3",
+                "displayName": "T # t",
+                "filePath": "src/T.java",
+                "startLine": 2,
+                "code": "void t() {}"
+              }
+            ],
+            "connections": [
+              {
+                "from": "window-1",
+                "to": "window-2",
+                "callLine": 4
+              },
+              {
+                "from": "window-2",
+                "to": "window-3",
+                "callLine": 7
+              }
+            ],
+            "metadata": {
+              "analysis": {
+                "rootWindowId": "window-1"
+              }
+            },
+            "symbols": {
+              "K": {
+                "kind": "type",
+                "displayName": "K (b)",
+                "filePath": "src/K.java",
+                "line": 9
+              },
+              "L": {
+                "kind": "type",
+                "displayName": "L",
+                "filePath": "src/L.java",
+                "line": 1
+              }
+            }
+          }
+        },
+        "src/C.java:1": {
+          "success": true,
+          "data": {
+            "windows": [
+              {
+                "id": "window-1",
+                "displayName": "C # c",
+                "filePath": "src/C.java",
+                "startLine": 1,
+                "code": "void c() {}"
+              }
+            ],
+            "connections": [],
+            "metadata": {
+              "analysis": {
+                "rootWindowId": "window-1"
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": {
+      "errors": [],
+      "problems": [],
+      "groups": [
+        {
+          "id": "blk-java",
+          "kind": "java",
+          "label": "Java"
+        },
+        {
+          "id": "col-isl-1",
+          "kind": "island",
+          "parent": "blk-java",
+          "label": "島 1: A # a …"
+        },
+        {
+          "id": "col-isl-2",
+          "kind": "island",
+          "parent": "blk-java",
+          "label": "島 2: C # c"
+        }
+      ],
+      "windows": [
+        {
+          "id": "cm-4c1a5270ee39",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "A # a",
+          "filePath": "src/A.java",
+          "startLine": 3
+        },
+        {
+          "id": "cm-94cdf1b9059c",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "S # s",
+          "filePath": "src/S.java",
+          "startLine": 7
+        },
+        {
+          "id": "cm-a67a34d0c2a6",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "T # t",
+          "filePath": "src/T.java",
+          "startLine": 2
+        },
+        {
+          "id": "cm-602be7930c16",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "B # b",
+          "filePath": "src/B.java",
+          "startLine": 4
+        },
+        {
+          "id": "cm-1fd2bdd11cc5",
+          "group": "col-isl-2",
+          "windowType": "method",
+          "displayName": "C # c",
+          "filePath": "src/C.java",
+          "startLine": 1
+        }
+      ],
+      "connections": [
+        {
+          "from": "cm-4c1a5270ee39",
+          "to": "cm-94cdf1b9059c",
+          "callLine": 3
+        },
+        {
+          "from": "cm-94cdf1b9059c",
+          "to": "cm-a67a34d0c2a6",
+          "callLine": 7
+        },
+        {
+          "from": "cm-602be7930c16",
+          "to": "cm-94cdf1b9059c",
+          "callLine": 4
+        }
+      ],
+      "items": [
+        {
+          "file": "src/A.java",
+          "line": 3,
+          "block": "java",
+          "windows": [
+            "cm-4c1a5270ee39"
+          ]
+        },
+        {
+          "file": "src/B.java",
+          "line": 4,
+          "block": "java",
+          "windows": [
+            "cm-602be7930c16"
+          ]
+        },
+        {
+          "file": "src/C.java",
+          "line": 1,
+          "block": "java",
+          "windows": [
+            "cm-1fd2bdd11cc5"
+          ]
+        }
+      ],
+      "symbols": {
+        "K": {
+          "kind": "type",
+          "displayName": "K",
+          "filePath": "src/K.java",
+          "line": 1
+        },
+        "L": {
+          "kind": "type",
+          "displayName": "L",
+          "filePath": "src/L.java",
+          "line": 1
+        }
+      },
+      "symbolIndex": null
+    }
+  },
+  {
+    "label": "clientside: JS / TS の root はそれぞれ島、include の無いテンプレートと行の無い JS はブロック直下のファイル全体。同じファイルを 2 回渡してもウィンドウは 1 つ",
+    "input": {
+      "items": [
+        {
+          "file": "web/app.js",
+          "line": 1
+        },
+        {
+          "file": "web/util.ts",
+          "line": 1
+        },
+        {
+          "file": "web/index.html"
+        },
+        {
+          "file": "web/lib.js"
+        },
+        {
+          "file": "web/lib.js"
+        },
+        {
+          "file": "db/schema.sql"
+        },
+        {
+          "file": "conf/beans.xml"
+        }
+      ],
+      "contents": {
+        "web/app.js": "x",
+        "web/util.ts": "x",
+        "web/index.html": "<html></html>\n",
+        "web/lib.js": "var x = 1;",
+        "db/schema.sql": "create table t (id int);",
+        "conf/beans.xml": "<beans/>"
+      },
+      "analyses": {
+        "web/app.js:1": {
+          "success": true,
+          "data": {
+            "windows": [
+              {
+                "id": "w1",
+                "displayName": "app.js # init",
+                "filePath": "web/app.js",
+                "startLine": 1,
+                "code": "function init() {\n  run();\n}"
+              },
+              {
+                "id": "w2",
+                "displayName": "app.js # run",
+                "filePath": "web/app.js",
+                "startLine": 5,
+                "code": "function run() {}"
+              }
+            ],
+            "connections": [
+              {
+                "from": "w1",
+                "to": "w2",
+                "callLine": 2,
+                "callEndLine": 2,
+                "callEndCol": 7
+              }
+            ],
+            "metadata": {
+              "analysis": {
+                "rootWindowId": "w1"
+              }
+            }
+          }
+        },
+        "web/util.ts:1": {
+          "success": true,
+          "data": {
+            "windows": [
+              {
+                "id": "t1",
+                "displayName": "util.ts # fmt",
+                "filePath": "web/util.ts",
+                "startLine": 1,
+                "code": "export function fmt() {}"
+              }
+            ],
+            "connections": [],
+            "metadata": {
+              "analysis": {
+                "rootWindowId": "t1"
+              }
+            },
+            "symbolIndex": {
+              "MAX": {
+                "value": "10"
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": {
+      "errors": [],
+      "problems": [],
+      "groups": [
+        {
+          "id": "blk-clientside",
+          "kind": "clientside",
+          "label": "Clientside (HTML/JS/TS)"
+        },
+        {
+          "id": "col-isl-1",
+          "kind": "island",
+          "parent": "blk-clientside",
+          "label": "島 1: app.js # init"
+        },
+        {
+          "id": "col-isl-2",
+          "kind": "island",
+          "parent": "blk-clientside",
+          "label": "島 2: util.ts # fmt"
+        },
+        {
+          "id": "blk-xml",
+          "kind": "xml",
+          "label": "XML"
+        },
+        {
+          "id": "blk-sql",
+          "kind": "sql",
+          "label": "SQL"
+        }
+      ],
+      "windows": [
+        {
+          "id": "cm-b028296df48e",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "app.js # init",
+          "filePath": "web/app.js",
+          "startLine": 1
+        },
+        {
+          "id": "cm-d705d2430859",
+          "group": "col-isl-1",
+          "windowType": "method",
+          "displayName": "app.js # run",
+          "filePath": "web/app.js",
+          "startLine": 5
+        },
+        {
+          "id": "cm-fe20fb3213b7",
+          "group": "col-isl-2",
+          "windowType": "method",
+          "displayName": "util.ts # fmt",
+          "filePath": "web/util.ts",
+          "startLine": 1
+        },
+        {
+          "id": "f-077727d32d8e",
+          "group": "blk-clientside",
+          "windowType": "file",
+          "displayName": "index.html",
+          "filePath": "web/index.html",
+          "startLine": 1
+        },
+        {
+          "id": "f-3e674c608278",
+          "group": "blk-clientside",
+          "windowType": "file",
+          "displayName": "lib.js",
+          "filePath": "web/lib.js",
+          "startLine": 1
+        },
+        {
+          "id": "f-0d116f15c258",
+          "group": "blk-sql",
+          "windowType": "file",
+          "displayName": "schema.sql",
+          "filePath": "db/schema.sql",
+          "startLine": 1
+        },
+        {
+          "id": "f-588ed9af6db2",
+          "group": "blk-xml",
+          "windowType": "file",
+          "displayName": "beans.xml",
+          "filePath": "conf/beans.xml",
+          "startLine": 1
+        }
+      ],
+      "connections": [
+        {
+          "from": "cm-b028296df48e",
+          "to": "cm-d705d2430859",
+          "callLine": 2,
+          "callEndLine": 2,
+          "callEndCol": 7
+        }
+      ],
+      "items": [
+        {
+          "file": "web/app.js",
+          "line": 1,
+          "block": "clientside",
+          "windows": [
+            "cm-b028296df48e"
+          ]
+        },
+        {
+          "file": "web/util.ts",
+          "line": 1,
+          "block": "clientside",
+          "windows": [
+            "cm-fe20fb3213b7"
+          ]
+        },
+        {
+          "file": "web/index.html",
+          "block": "clientside",
+          "windows": [
+            "f-077727d32d8e"
+          ]
+        },
+        {
+          "file": "web/lib.js",
+          "block": "clientside",
+          "windows": [
+            "f-3e674c608278"
+          ]
+        },
+        {
+          "file": "web/lib.js",
+          "block": "clientside",
+          "windows": [
+            "f-3e674c608278"
+          ]
+        },
+        {
+          "file": "db/schema.sql",
+          "block": "sql",
+          "windows": [
+            "f-0d116f15c258"
+          ]
+        },
+        {
+          "file": "conf/beans.xml",
+          "block": "xml",
+          "windows": [
+            "f-588ed9af6db2"
+          ]
+        }
+      ],
+      "symbols": null,
+      "symbolIndex": {
+        "MAX": {
+          "value": "10"
+        }
+      }
+    }
+  },
+  {
+    "label": "描けるものが無い: windows は空、全項目が error",
+    "input": {
+      "items": [
+        {
+          "file": "a.html"
+        },
+        {
+          "file": "B.java",
+          "line": 3
+        }
+      ],
+      "contents": {
+        "a.html": null,
+        "B.java": null
+      }
+    },
+    "expected": {
+      "errors": [
+        "a.html — ファイルがありません（読めません）",
+        "B.java:3 — ファイルがありません（読めません）"
+      ],
+      "problems": [],
+      "groups": [],
+      "windows": [],
+      "connections": [],
+      "items": [
+        {
+          "file": "a.html",
+          "block": "clientside",
+          "windows": [],
+          "error": "ファイルがありません（読めません）"
+        },
+        {
+          "file": "B.java",
+          "line": 3,
+          "block": "java",
+          "windows": [],
+          "error": "ファイルがありません（読めません）"
+        }
+      ],
+      "symbols": null,
+      "symbolIndex": null
+    }
+  }
+]

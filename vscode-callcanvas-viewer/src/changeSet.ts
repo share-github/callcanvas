@@ -71,7 +71,7 @@ export type ComposeChangeSetResult = {
 const JAVA_BLOCK_ID = 'blk-java';
 const CLIENTSIDE_BLOCK_ID = 'blk-clientside';
 
-const BLOCK_LABELS: Record<BlockKind, string> = {
+export const BLOCK_LABELS: Record<BlockKind, string> = {
     java: 'Java',
     clientside: 'Clientside (HTML/JS/TS)',
     xml: 'XML',
@@ -116,11 +116,11 @@ export function changeSetShortName(commit: string | null, liveBase?: string): st
     return commit ? commit.substring(0, 8) : 'workbench';
 }
 
-function hashId(prefix: string, key: string): string {
+export function hashId(prefix: string, key: string): string {
     return prefix + crypto.createHash('sha1').update(key).digest('hex').substring(0, 12);
 }
 
-function baseName(p: string): string {
+export function baseName(p: string): string {
     const parts = p.split(/[\\/]/);
     return parts[parts.length - 1] || p;
 }
@@ -382,7 +382,7 @@ function hunkSignatures(h: DiffHunk, sigs: Record<string, string | null>): strin
 }
 
 /** analyzeMethod の結果 1 つを、節点（キーは正規化したファイルパスと開始行）と下向きの辺にする */
-function analysisGraph(data: any, norm: (p: string) => string): { root: string | null; nodes: Map<string, any>; out: Map<string, Array<{ to: string; callLine?: number; callEndLine?: number; callEndCol?: number }>> } {
+export function analysisGraph(data: any, norm: (p: string) => string): { root: string | null; nodes: Map<string, any>; out: Map<string, Array<{ to: string; callLine?: number; callEndLine?: number; callEndCol?: number }>> } {
     const nodes = new Map<string, any>();
     const keyOf = new Map<string, string>();
     for (const w of (Array.isArray(data && data.windows) ? data.windows : [])) {
@@ -411,7 +411,7 @@ function analysisGraph(data: any, norm: (p: string) => string): { root: string |
 }
 
 /** 解析結果のウィンドウを変更集合のウィンドウにする（位置・ID は持ち込まない） */
-function fromAnalysisWindow(w: any, id: string, group: string, windowType: string, norm: (p: string) => string): any {
+export function fromAnalysisWindow(w: any, id: string, group: string, windowType: string, norm: (p: string) => string): any {
     const { id: _id, x: _x, y: _y, position: _p, width: _w, height: _h, collapsed: _c, visible: _v, ...rest } = w;
     return { ...rest, id, group, windowType, filePath: norm(w.filePath) };
 }

@@ -600,5 +600,122 @@
       ],
       "connections": []
     }
+  },
+  {
+    "label": "コメント表示モード: focus は commentDisplay として保存",
+    "input": {
+      "windows": [
+        {
+          "id": "w1",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "position": {
+            "top": 80,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false,
+          "code": [
+            {
+              "line": 10,
+              "content": "bar();",
+              "highlight": false,
+              "comment": "note"
+            }
+          ]
+        }
+      ],
+      "connections": [],
+      "commentDisplay": "focus"
+    },
+    "expected": {
+      "autoLayout": false,
+      "windows": [
+        {
+          "highlightLines": [],
+          "code": "bar();",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "id": "w1",
+          "position": {
+            "top": 80,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false,
+          "lineComments": {
+            "10": "note"
+          }
+        }
+      ],
+      "connections": [],
+      "commentDisplay": "focus"
+    }
+  },
+  {
+    "label": "コメント表示モード: 既定（always）・不正値は保存しない",
+    "input": {
+      "windows": [
+        {
+          "id": "w1",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "position": {
+            "top": 80,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false,
+          "code": [
+            {
+              "line": 10,
+              "content": "bar();",
+              "highlight": false,
+              "comment": "note"
+            }
+          ]
+        }
+      ],
+      "connections": [],
+      "commentDisplay": "bogus"
+    },
+    "expected": {
+      "autoLayout": false,
+      "windows": [
+        {
+          "highlightLines": [],
+          "code": "bar();",
+          "displayName": "Foo # bar",
+          "filePath": "Foo.java",
+          "startLine": 10,
+          "id": "w1",
+          "position": {
+            "top": 80,
+            "left": 40,
+            "width": 600,
+            "height": 200
+          },
+          "collapsed": false,
+          "visible": true,
+          "fullHeight": false,
+          "lineComments": {
+            "10": "note"
+          }
+        }
+      ],
+      "connections": []
+    }
   }
 ]
