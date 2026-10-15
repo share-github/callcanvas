@@ -145,6 +145,7 @@ function windowSummary(win) {
         ...(isBaseContent(win) ? { baseContent: true } : {}),
         comments: currentComments(win),
         highlights: currentHighlights(win),
+        ...(typeof win.windowNote === 'string' && win.windowNote ? { note: win.windowNote } : {}),
     };
 }
 
@@ -486,7 +487,73 @@ function applyHighlights(jsonPath, items, options = {}) {
     return { path: jsonPath, applied, failed };
 }
 
+/**
+ * Write (or with `remove`, remove) the one-line note of windows (`windows[].windowNote`): the viewer shows it in
+ * the window instead of the code when the canvas is zoomed out. A window is picked by a line it shows
+ * (file + line, the same addressing as comments: any line of the window, also an added or removed one) or by
+ * its id (`window` without line).
+ *
+ * @param {string} jsonPath
+ * @param {{file?: string, line?: number, text?: string, diff?: 'added'|'removed', window?: string}[]} items
+ * @param {{remove?: boolean, cwd?: string}} options
+ * @returns {{path: string, applied: object[], failed: object[]}}
+ *   applied: {file, line, window, displayName, changed, previous?} — `changed: false` = it already was so
+ */
+function applyWindowNotes(jsonPath, items, options = {}) {
+    const cwd = options.cwd || process.cwd();
+    const data = readCanvas(jsonPath);
+    const baseDir = canvasBaseDir(jsonPath);
+    const applied = [];
+    const failed = [];
+    let changedAny = false;
+
+    for (const item of items) {
+        const text = typeof item.text === 'string' ? item.text.replace(/\s+/g, ' ').trim() : '';
+        const where = { ...(item.file ? { file: item.file } : {}), ...(item.line !== undefined ? { line: item.line } : {}),
+            ...(item.window ? { window: item.window } : {}) };
+        if (!options.remove && !text) {
+            failed.push({ ...where, error: 'text is required (the one-line note)' });
+            continue;
+        }
+        let windows;
+        if (item.window && (item.line === undefined || item.line === null) && !item.file) {
+            windows = data.windows.filter(w => w.id === item.window);
+            if (!windows.length) {
+                failed.push({ ...where, error: `window "${item.window}" is not on this canvas` });
+                continue;
+            }
+        } else {
+            const resolved = resolveLineTargets(data, item, baseDir, cwd);
+            if (resolved.error) {
+                failed.push({ ...where, error: resolved.error });
+                continue;
+            }
+            windows = [...new Set(resolved.targets.map(t => t.win))];
+        }
+        for (const win of windows) {
+            const previous = typeof win.windowNote === 'string' ? win.windowNote : undefined;
+            let changed;
+            if (options.remove) {
+                changed = previous !== undefined;
+                delete win.windowNote;
+            } else {
+                changed = previous !== text;
+                win.windowNote = text;
+            }
+            changedAny = changedAny || changed;
+            applied.push({ ...where, window: win.id, displayName: win.displayName, changed,
+                ...(previous !== undefined ? { previous } : {}) });
+        }
+    }
+
+    if (changedAny) {
+        writeCanvas(jsonPath, data);
+    }
+    return { path: jsonPath, applied, failed };
+}
+
 module.exports = {
     scanCanvasFiles, canvasBaseDir, describeCanvas, listCanvases, resolveCanvasArg, applyComments, applyHighlights,
+    applyWindowNotes,
     expandLineSpec, readCanvas, writeCanvas, isBaseContent,
 };

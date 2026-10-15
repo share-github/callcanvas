@@ -14,6 +14,7 @@
  *   callcanvas canvases [--canvas <name|path>] [--json]
  *   callcanvas comment --file <path> --line N --text <text> | --batch <json file|->
  *   callcanvas highlight --file <path> --line N|A-B | --batch <json file|->
+ *   callcanvas note --file <path> --line N --text <text> | --window <id> --text <text> | --batch <json file|->
  *   callcanvas collection --batch <json file|-> [--name <name>]
  *   callcanvas status | stop
  *
@@ -28,7 +29,7 @@ const { spawn, spawnSync } = require('child_process');
 const {
     CallCanvasHost, detectProjectRoot, sessionFile, sessionDir, claudeUserSettingsPath
 } = require('./host');
-const { listCanvases, describeCanvas, resolveCanvasArg, applyComments, applyHighlights } = require('./comments');
+const { listCanvases, describeCanvas, resolveCanvasArg, applyComments, applyHighlights, applyWindowNotes } = require('./comments');
 const { applyEvidence, buildEvidenceReport } = require('./evidence');
 
 function parseArgs(argv) {
@@ -145,6 +146,14 @@ Usage:
                        Highlights the lines in the canvas JSON (windows[].highlightLines, like the
                        viewer's line highlight); same addressing as comment. Removed lines of a diff
                        cannot be highlighted; added lines show the diff color while the diff is shown.
+  callcanvas note --file <path> --line N --text <text> [--canvas <name|path>] [--diff removed]
+                       [--window <id>] [--remove] [--root <dir>] [--json]
+  callcanvas note --window <id> --text <text> [--canvas <name|path>] [--remove]
+  callcanvas note --batch <json file|-> [--canvas <name|path>] [--remove] [--json]
+                       batch: [{"file": "...", "line": N, "text": "..."} | {"window": "<id>", "text": "..."}]
+                       Writes a one-line note of the window that shows the line (windows[].windowNote).
+                       The viewer shows it, large, instead of the window's code when the canvas is
+                       zoomed out (the 表示 menu turns it off); a window without one shows Class # method.
   callcanvas evidence --coverage <jacoco.xml> [--evidence <dir>] [--canvas <name|path>] [--root <dir>] [--json]
   callcanvas evidence --remove [--canvas <name|path>]
   callcanvas evidence-report --evidence <dir> [--out <file>] [--json]
@@ -152,9 +161,9 @@ Usage:
                        (default <dir>/report.html; images inlined). Exit 1 when a scenario failed.
                        A canvas with the evidence opens it from its e2e menu.
                        Writes the e2e run's JaCoCo line coverage into the canvas JSON (default: the
-                       newest canvas); the viewer hatches the lines the e2e ran. Run it right after the
-                       e2e: a file whose shown lines differ from the file now is marked stale (not
-                       hatched). --evidence = the e2e's scenario results (<scenario>/meta.json): a failed
+                       newest canvas); the viewer takes the diff green off the lines the e2e ran. Run it right after the
+                       e2e: a file whose shown lines differ from the file now is marked stale (its
+                       green stays). --evidence = the e2e's scenario results (<scenario>/meta.json): a failed
                        scenario removes the evidence and exits 1.
 
 Options:
@@ -758,7 +767,8 @@ async function cmdCanvases(options) {
                 ].filter(Boolean).join('; ');
             process.stdout.write(`    ${win.id}  ${win.filePath}:${win.startLine}-${win.endLine}  ${win.displayName || ''}`
                 + `${diff ? `  (${diff})` : ''}${Object.keys(win.comments).length ? `  comments: ${Object.keys(win.comments).length}` : ''}`
-                + `${win.highlights.length ? `  highlights: ${win.highlights.join(',')}` : ''}\n`);
+                + `${win.highlights.length ? `  highlights: ${win.highlights.join(',')}` : ''}`
+                + `${win.note ? `  note: ${win.note}` : ''}\n`);
         }
     }
 }
@@ -890,6 +900,42 @@ async function cmdHighlight(options) {
     }
 }
 
+async function cmdNote(options) {
+    const items = options.batch
+        ? readBatch(options.batch)
+        : [{
+            ...(options.file ? { file: options.file } : {}),
+            ...(options.lineSpec !== undefined ? { line: options.line } : {}),
+            text: options.text, diff: options.diff, window: options.window,
+        }];
+    // --file is the window's file, not the anchor: find the project from the cwd unless --root is given
+    const projectRoot = options.root ? path.resolve(options.root) : detectProjectRoot(process.cwd());
+    const canvases = await projectCanvases(projectRoot);
+    const target = resolveCanvasArg(options.canvas, canvases);
+    const result = applyWindowNotes(target, items, { remove: options.remove === true });
+    if (options.json) {
+        process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    } else {
+        process.stdout.write(`canvas ${result.path}\n`);
+        for (const a of result.applied) {
+            const what = options.remove
+                ? (a.changed ? 'removed' : 'no note')
+                : (!a.changed ? 'already' : a.previous !== undefined ? 'replaced' : 'added');
+            const at = a.file ? `${a.file}:${a.line}` : a.window;
+            process.stdout.write(`  ${what}  ${at} -> ${a.window} ${a.displayName || ''}\n`);
+        }
+        for (const f of result.failed) {
+            process.stdout.write(`  FAILED ${f.file ? `${f.file}:${f.line}` : f.window} — ${f.error}\n`);
+        }
+        if (result.applied.some(a => a.changed)) {
+            process.stdout.write('  (reload the browser tab to see it)\n');
+        }
+    }
+    if (result.failed.length) {
+        process.exitCode = 1;
+    }
+}
+
 async function cmdEvidence(options) {
     const projectRoot = options.root ? path.resolve(options.root) : detectProjectRoot(process.cwd());
     const canvases = await projectCanvases(projectRoot);
@@ -1005,6 +1051,7 @@ async function main() {
         case 'canvases': await cmdCanvases(options); return;
         case 'comment': await cmdComment(options); return;
         case 'highlight': await cmdHighlight(options); return;
+        case 'note': await cmdNote(options); return;
         case 'evidence': await cmdEvidence(options); return;
         case 'evidence-report': cmdEvidenceReport(options); return;
         case 'collection': await cmdCollection(options); return;

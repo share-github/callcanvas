@@ -104,7 +104,7 @@ function loadGlobalsSandbox() {
         'mergeCallCanvasData', 'findConnectionsAtLine',
         'restoreDiffStates', 'applyDiffOverlayToWindow', 'clearDiffOverlay', 'setLineComment',
         'removeLineComment', 'syncOriginalLineComment', 'refitFullHeightWindow',
-        'normalizeCanvasFilters', 'hasCanvasFilters', 'normalizeCommentDisplay', 'normalizeDiffDisplay',
+        'normalizeCanvasFilters', 'hasCanvasFilters', 'normalizeCommentDisplay', 'normalizeDiffDisplay', 'normalizeOverviewDisplay',
     ];
     const code = names.map(n => {
         const f = extractTopLevelFunctionSimple(src, n);

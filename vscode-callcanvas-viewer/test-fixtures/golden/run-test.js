@@ -241,6 +241,26 @@ const testRegistry = {
         },
         args: (input) => [input],
     },
+    // 引きの表示（倍率を下げたとき、ウィンドウに一言）: 切り替えの倍率・ON/OFF・出す文字（一言、無ければ displayName）・先頭の【種類】の分け方・メニューの文言・保存（一言と off だけ）
+    'window-overview': {
+        fn: (input) => ({
+            active: (input.zooms || []).map(z => wv.isOverviewActive(z, input.setting)),
+            text: (input.windows || []).map(w => wv.windowOverviewText(w)),
+            kind: (input.notes || []).map(n => wv.splitOverviewKind(n)),
+            menuLabel: wv.overviewDisplayMenuLabel(input.setting),
+            saved: (() => {
+                const d = wv.buildSaveData({ windows: (input.windows || []).map(w => wv.normalizeWindowData(w)), connections: [], overviewDisplay: input.setting });
+                return { overviewDisplay: d.overviewDisplay ?? null, windowNote: d.windows.map(w => w.windowNote ?? null) };
+            })(),
+        }),
+        args: (input) => [input],
+    },
+    // 一言（callcanvas note）を作り直したキャンバスの同じメソッド（filePath + displayName）のウィンドウに引き継ぐ
+    'carry-window-notes': {
+        fn: ext.carryWindowNotes,
+        args: (input) => [input.oldJson, input.newData],
+        clone: true,
+    },
     'find-commented-window-ids': {
         fn: wv.findCommentedWindowIds,
         args: (input) => [input.windows],

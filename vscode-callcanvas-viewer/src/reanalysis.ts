@@ -365,7 +365,35 @@ export function carryCanvasFilters(oldJson: any, newData: any): any {
     if (oldJson && oldJson.diffDisplay === 'after') {
         newData.diffDisplay = 'after';
     }
-    return carryEvidence(oldJson, newData);
+    if (oldJson && oldJson.overviewDisplay === 'off') {
+        newData.overviewDisplay = 'off';
+    }
+    return carryEvidence(oldJson, carryWindowNotes(oldJson, newData));
+}
+
+/**
+ * The windows' one-line notes (`windowNote`, `callcanvas note`) go to the new window of the same file and
+ * displayName (the same method). A window the new canvas no longer has loses its note.
+ */
+export function carryWindowNotes(oldJson: any, newData: any): any {
+    const oldWindows: any[] = (oldJson && Array.isArray(oldJson.windows)) ? oldJson.windows : [];
+    const newWindows: any[] = (newData && Array.isArray(newData.windows)) ? newData.windows : [];
+    const notes: Map<string, string> = new Map();
+    for (const w of oldWindows) {
+        if (w && typeof w.windowNote === 'string' && w.windowNote.trim()) {
+            notes.set(windowKey(w), w.windowNote);
+        }
+    }
+    if (notes.size === 0) {
+        return newData;
+    }
+    for (const w of newWindows) {
+        const note = notes.get(windowKey(w));
+        if (note !== undefined && !(typeof w.windowNote === 'string' && w.windowNote.trim())) {
+            w.windowNote = note;
+        }
+    }
+    return newData;
 }
 
 /** line → content of the lines a window shows (not its diff-removed ones), for carryEvidence */

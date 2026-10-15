@@ -1645,3 +1645,63 @@ body.evidence-off .code-line-row[class*="evidence-row-"] > .line-number-new {
     background: #238636;
     border-color: #2ea043;
 }
+
+/* ========== Overview (zoomed out): the window's one-line note instead of its code ========== */
+.code-window > .window-overview {
+    display: none;
+}
+
+body.overview-mode .code-window {
+    container-type: size;
+}
+
+body.overview-mode .code-window > .title-bar,
+body.overview-mode .code-window > .code-content,
+body.overview-mode .code-window > .resize-handle {
+    visibility: hidden;
+}
+
+body.overview-mode .code-window > .window-overview {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 4cqh 5cqw;
+    text-align: center;
+    /* readable at the zoom (28px on the screen), but not wider / taller than the window */
+    font-size: min(calc(28px * var(--overview-scale, 1)), 13cqw, 34cqh);
+    font-weight: 700;
+    line-height: 1.25;
+    color: #e8e8e8;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    cursor: grab;
+    user-select: none;
+}
+
+/* the text (a span) is clipped at its bottom when it does not fit: centering a taller box would cut its first line */
+body.overview-mode .code-window > .window-overview > span {
+    max-height: 100%;
+    overflow: hidden;
+}
+
+/* 【kind】 of a note: its own line, smaller and quieter than the note */
+body.overview-mode .code-window > .window-overview .window-overview-kind {
+    display: block;
+    font-size: 0.6em;
+    color: #b8b8b8;
+    margin-bottom: 0.15em;
+}
+
+body.overview-mode .code-window > .window-overview .window-overview-text {
+    display: block;
+}
+
+/* no note: Class # method, quieter and smaller than a note */
+body.overview-mode .code-window > .window-overview:not(.has-note) {
+    color: #9a9a9a;
+    font-weight: 600;
+    font-size: min(calc(20px * var(--overview-scale, 1)), 9cqw, 30cqh);
+}

@@ -520,6 +520,11 @@ if [[ -f "$SKILL" ]] && grep -q '^name: callcanvas-comment$' "$SKILL" && ! grep 
 else
     bad "skill file: $(head -5 "$SKILL" 2>/dev/null)"
 fi
+if grep -q ' note --file ' "$SKILL" && grep -q '一言' "$SKILL"; then
+    ok "the comment skill tells how to write a window's one-line note (callcanvas note)"
+else
+    bad "the comment skill has no 'note' section"
+fi
 # the command line the skill tells Claude Code to run must work as written
 SKILL_CMD="$(sed -n 's/^CALLCANVAS = //p' "$SKILL" 2>/dev/null)"
 mkdir -p "$WORK/empty-project"

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { log, logError } from './logger';
-import { carryCanvasFilters, carryEvidence } from './reanalysis';
+import { carryCanvasFilters, carryEvidence, carryWindowNotes } from './reanalysis';
 import { ChangeSetTarget, getRepoRoot, parseChangeSetTarget, parseLiveArg, showCommitHashInput, snapshotsDiffer, snapshotWorktree } from './gitUtils';
 import {
     ClientsideAnalysis, ClientsideChangeSetResult, ClientsideRequestFile, JavaChangeSetRequestFile, JavaChangeSetResult,
@@ -216,12 +216,13 @@ export async function openChangeSet(openViewer: (jsonPath: vscode.Uri) => Promis
     const jsonPath = changeSetJsonPath(repoRoot, generated.shortName);
     try {
         fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
-        // 開き直し: AI が書いた e2e のエビデンス（callcanvas evidence）は、同じコードのファイルだけ残す
+        // 開き直し: AI が書いた e2e のエビデンス（callcanvas evidence）は、同じコードのファイルだけ残す。
+        // ウィンドウの一言（callcanvas note）は同じメソッドのウィンドウに残す
         let previous: any = null;
         try {
             previous = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
         } catch { /* first time / unreadable */ }
-        fs.writeFileSync(jsonPath, JSON.stringify(carryEvidence(previous, generated.canvas), null, 2), 'utf8');
+        fs.writeFileSync(jsonPath, JSON.stringify(carryEvidence(previous, carryWindowNotes(previous, generated.canvas)), null, 2), 'utf8');
         // 前のライブの取り込まれていない作り直しは、新しく始めたライブには関係ない
         if (target.kind === 'live') fs.rmSync(livePendingPath(jsonPath), { force: true });
     } catch (e) {

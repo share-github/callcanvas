@@ -363,6 +363,7 @@ function applyZoom() {
         container.style.transform = `scale(${zoomLevel})`;
         container.style.transformOrigin = 'top left';
         applyZoomScrollExtent(container);
+        applyOverviewMode();
         scheduleViewportCheck();
     }
 }
@@ -1011,6 +1012,7 @@ function buildSaveData() {
                 ...(w.change && typeof w.change === 'object' ? { change: w.change } : {}),
                 ...(Array.isArray(w.refs) && w.refs.length ? { refs: w.refs } : {}),
                 ...(Object.keys(lineComments).length ? { lineComments } : {}),
+                ...(typeof w.windowNote === 'string' && w.windowNote.trim() ? { windowNote: w.windowNote } : {}),
                 ...(diffState ? { diffState } : {}),
                 ...(savedDiffComments ? { savedDiffComments } : {})
             };
@@ -1045,6 +1047,10 @@ function buildSaveData() {
     // Diff display: only the non-default "after" is written
     if (normalizeDiffDisplay(currentData.diffDisplay) === 'after') {
         payload.diffDisplay = 'after';
+    }
+    // Overview (zoomed out): only the non-default "off" is written
+    if (normalizeOverviewDisplay(currentData.overviewDisplay) === 'off') {
+        payload.overviewDisplay = 'off';
     }
     const meta = currentData.metadata;
     if (meta && typeof meta === 'object' && !Array.isArray(meta) && Object.keys(meta).length > 0) {
@@ -1373,6 +1379,7 @@ function initializeConnectionMode() {
         { label: '🔍 ハイライト展開', title: 'ハイライトのあるウィンドウのみを展開', onClick: () => expandHighlightedOnly() },
         { label: '↕ 全行表示', title: '全てのウィンドウをコード全行分の高さに切り替え', onClick: () => toggleAllFullHeight() },
         { id: 'comment-display-menu-item', label: commentDisplayMenuLabel('always'), title: '行コメントを常に表示するか、フォーカスした行のものだけ表示するかを切り替え', onClick: () => toggleCommentDisplay() },
+        { id: 'overview-display-menu-item', label: overviewDisplayMenuLabel('on'), title: `倍率 ${Math.round(OVERVIEW_ZOOM * 100)}% 以下に引いたとき、ウィンドウのコードの代わりに一言（無ければ クラス # メソッド）を大きく表示するかを切り替え`, onClick: () => toggleOverviewDisplay() },
         { id: 'diff-display-menu-item', label: diffDisplayMenuLabel('both'), title: '差分を before/after（削除行も並べる）で見るか、after（変更後のコード。追加行は緑のまま）だけで見るかを切り替え', onClick: () => toggleDiffDisplay() },
         { separator: true },
         { label: '🎯 ハイライト経路のみ', title: 'ハイライト行を持つウィンドウへの経路のみ表示', onClick: () => applyFocusFilter() },
@@ -1463,6 +1470,7 @@ function initializeConnectionMode() {
     updateCanvasFilterMenu();
     updateEvidenceMenu();
     applyDiffDisplayMode(); // the label of the 表示 menu item (the toolbar may be built after the data)
+    applyOverviewMode();
 
     // Breadcrumb bar（選択ウィンドウのパスを上部に表示）
     const breadcrumbBarEl = document.createElement('div');
@@ -1671,6 +1679,7 @@ function renderVisualization(data) {
     refreshCanvasFilter();
     applyCommentDisplayMode();
     applyDiffDisplayMode();
+    applyOverviewMode();
     updateEvidenceMenu();
 
     // Render windows via DocumentFragment (single DOM insertion). Their code waits for the layout:
@@ -2272,6 +2281,74 @@ function normalizeCommentDisplay(value) {
 /** Menu label: the mode the item switches to. */
 function commentDisplayMenuLabel(mode) {
     return normalizeCommentDisplay(mode) === 'focus' ? '💬 コメントを常に表示' : '💬 コメントをフォーカス行のみ表示';
+}
+
+// ========== Overview (zoomed out) ==========
+// Zoomed out to OVERVIEW_ZOOM or less, each window shows its one-line note (`windows[].windowNote`, written by an AI
+// with `callcanvas note`) instead of its code and title bar, in letters that stay readable at that zoom; a window
+// without a note shows its displayName (Class # method). `data.overviewDisplay`: "on" (default, not saved) | "off".
+
+const OVERVIEW_ZOOM = 0.75;
+
+/** "off" or "on" (anything else). */
+function normalizeOverviewDisplay(value) {
+    return value === 'off' ? 'off' : 'on';
+}
+
+/** Is the overview shown at this zoom with this setting? */
+function isOverviewActive(zoom, setting) {
+    return normalizeOverviewDisplay(setting) === 'on' && zoom <= OVERVIEW_ZOOM;
+}
+
+/** What a window shows in the overview: its note, else its displayName (else the file name). */
+function windowOverviewText(windowData) {
+    const note = windowData && typeof windowData.windowNote === 'string' ? windowData.windowNote.trim() : '';
+    if (note) {
+        return { text: note, note: true };
+    }
+    const name = (windowData && (windowData.displayName || String(windowData.filePath || '').split('/').pop())) || '';
+    return { text: name, note: false };
+}
+
+/** A note that starts with its kind in 【】 (the callcanvas-comment skill writes them so): {kind, text}, else null. */
+function splitOverviewKind(note) {
+    const m = /^(【[^】]*】)\s*([\s\S]*)$/.exec(String(note || ''));
+    return m && m[2] ? { kind: m[1], text: m[2] } : null;
+}
+
+/** Menu label: the mode the item switches to. */
+function overviewDisplayMenuLabel(mode) {
+    return normalizeOverviewDisplay(mode) === 'on'
+        ? '🔭 引きで一言を表示しない（コードのまま縮小）'
+        : `🔭 引きで一言を表示（倍率 ${Math.round(OVERVIEW_ZOOM * 100)}% 以下）`;
+}
+
+function applyOverviewMode() {
+    const setting = currentData ? currentData.overviewDisplay : undefined;
+    const wasActive = document.body.classList.contains('overview-mode');
+    const active = isOverviewActive(zoomLevel, setting);
+    document.body.classList.toggle('overview-mode', active);
+    // the notes keep their size on the screen: the canvas is scaled by zoomLevel
+    document.body.style.setProperty('--overview-scale', String(1 / zoomLevel));
+    const item = document.getElementById('overview-display-menu-item');
+    if (item) item.textContent = overviewDisplayMenuLabel(setting);
+    if (wasActive && !active) {
+        // the code of the windows that came into view during the overview was not drawn
+        scheduleViewportCheck();
+    }
+}
+
+function toggleOverviewDisplay() {
+    if (!currentData) return;
+    if (normalizeOverviewDisplay(currentData.overviewDisplay) === 'off') {
+        delete currentData.overviewDisplay;
+    } else {
+        currentData.overviewDisplay = 'off';
+    }
+    applyOverviewMode();
+    showToast(normalizeOverviewDisplay(currentData.overviewDisplay) === 'on'
+        ? `倍率 ${Math.round(OVERVIEW_ZOOM * 100)}% 以下に引くと、ウィンドウに一言を表示します` : '引いてもコードのまま表示します', 'info');
+    saveData();
 }
 
 // ========== Diff display ==========
@@ -5202,6 +5279,8 @@ function unmountFarWindows() {
 function renderViewportWindows() {
     if (!currentData) return;
     unmountFarWindows();
+    // the overview hides the code: it is drawn when the zoom comes back
+    if (document.body.classList.contains('overview-mode')) return;
     const vp = getCanvasViewport(VIEWPORT_BUFFER_PX);
     currentData.windows.forEach(windowData => {
         if (!isWindowShown(windowData)) return;
@@ -7317,6 +7396,28 @@ function createWindow(windowData) {
     windowDiv.appendChild(titleBar);
     windowDiv.appendChild(codeContent);
 
+    // Overview (zoomed out): the note instead of the code (CSS: body.overview-mode)
+    const overview = windowOverviewText(windowData);
+    const overviewDiv = document.createElement('div');
+    overviewDiv.className = 'window-overview' + (overview.note ? ' has-note' : '');
+    const overviewText = document.createElement('span');
+    const kind = overview.note ? splitOverviewKind(overview.text) : null;
+    if (kind) {
+        // 【kind】 on its own line, smaller: the kinds stay readable as words and the note keeps its size
+        const kindSpan = document.createElement('span');
+        kindSpan.className = 'window-overview-kind';
+        kindSpan.textContent = kind.kind;
+        const textSpan = document.createElement('span');
+        textSpan.className = 'window-overview-text';
+        textSpan.textContent = kind.text;
+        overviewText.append(kindSpan, textSpan);
+    } else {
+        overviewText.textContent = overview.text;
+    }
+    overviewDiv.appendChild(overviewText);
+    overviewDiv.title = windowData.displayName || windowData.filePath || '';
+    windowDiv.appendChild(overviewDiv);
+
     if (!IS_EXPORT_MODE) {
         // Add resize handles
         const resizeRight = document.createElement('div');
@@ -7467,7 +7568,7 @@ function makeDraggable(windowElement, titleBar, windowData) {
     let startX, startY, startLeft, startTop;
     const DRAG_THRESHOLD = 5; // Minimum pixels to move before starting drag
 
-    titleBar.addEventListener('mousedown', function (e) {
+    const onDragStart = function (e) {
         // Don't drag if clicking on close button or collapse button
         if (e.target.closest('.close-button') || e.target.closest('.collapse-button')) {
             return;
@@ -7484,7 +7585,11 @@ function makeDraggable(windowElement, titleBar, windowData) {
         startTop = parseInt(windowElement.style.top) || 0;
 
         document.body.style.userSelect = 'none';
-    });
+    };
+    titleBar.addEventListener('mousedown', onDragStart);
+    // the overview hides the title bar: the note drags the window
+    const overviewHandle = windowElement.querySelector('.window-overview');
+    if (overviewHandle) overviewHandle.addEventListener('mousedown', onDragStart);
 
     // The position follows the mouse once per animation frame (mousemove can fire several times per frame)
     let pendingMove = null;

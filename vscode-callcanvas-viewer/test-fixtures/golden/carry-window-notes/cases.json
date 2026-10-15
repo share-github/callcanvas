@@ -1,0 +1,126 @@
+[
+  {
+    "label": "同じ filePath + displayName のウィンドウに引き継ぎ、無くなったものは落とす",
+    "input": {
+      "oldJson": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "displayName": "A # run",
+            "windowNote": "在庫チェック"
+          },
+          {
+            "id": "w2",
+            "filePath": "src/A.java",
+            "displayName": "A # gone",
+            "windowNote": "消えるメソッド"
+          },
+          {
+            "id": "w3",
+            "filePath": "src/B.java",
+            "displayName": "B # x"
+          }
+        ]
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "n1",
+            "filePath": "src/A.java",
+            "displayName": "A # run"
+          },
+          {
+            "id": "n2",
+            "filePath": "src/B.java",
+            "displayName": "B # x"
+          },
+          {
+            "id": "n3",
+            "filePath": "src/C.java",
+            "displayName": "C # y"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "n1",
+          "filePath": "src/A.java",
+          "displayName": "A # run",
+          "windowNote": "在庫チェック"
+        },
+        {
+          "id": "n2",
+          "filePath": "src/B.java",
+          "displayName": "B # x"
+        },
+        {
+          "id": "n3",
+          "filePath": "src/C.java",
+          "displayName": "C # y"
+        }
+      ]
+    }
+  },
+  {
+    "label": "新しいキャンバスの一言は上書きしない",
+    "input": {
+      "oldJson": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "displayName": "A # run",
+            "windowNote": "古い一言"
+          }
+        ]
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "n1",
+            "filePath": "src/A.java",
+            "displayName": "A # run",
+            "windowNote": "新しい一言"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "n1",
+          "filePath": "src/A.java",
+          "displayName": "A # run",
+          "windowNote": "新しい一言"
+        }
+      ]
+    }
+  },
+  {
+    "label": "一言の無い古いキャンバス・古いキャンバス無しはそのまま",
+    "input": {
+      "oldJson": null,
+      "newData": {
+        "windows": [
+          {
+            "id": "n1",
+            "filePath": "src/A.java",
+            "displayName": "A # run"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "n1",
+          "filePath": "src/A.java",
+          "displayName": "A # run"
+        }
+      ]
+    }
+  }
+]

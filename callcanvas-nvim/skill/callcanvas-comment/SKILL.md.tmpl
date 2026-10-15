@@ -1,9 +1,9 @@
 ---
 name: callcanvas-comment
-description: "CallCanvas のキャンバス（Neovim から :CallCanvas / :CallCanvasChangeSet、<leader>vv / <leader>vc でブラウザに開いた呼び出し階層・変更集合の図）に、コードの解説やレビューの指摘を行コメントとして書く・消す。「キャンバスに〜を解説して」「callcanvas でコメントして」「キャンバス上でレビューして」や、comment on / explain / annotate / review code on the canvas, in callcanvas と頼まれたときに使う。"
+description: "CallCanvas のキャンバス（Neovim から :CallCanvas / :CallCanvasChangeSet、<leader>vv / <leader>vc でブラウザに開いた呼び出し階層・変更集合の図）に、コードの解説やレビューの指摘を行コメントとして書く・消す。ウィンドウごとの一言（引きで見たときにコードの代わりに大きく出る「在庫チェック」のような見出し）も書く。「キャンバスに〜を解説して」「callcanvas でコメントして」「キャンバス上でレビューして」「ウィンドウに一言付けて」や、comment on / explain / annotate / review code on the canvas, label the windows, in callcanvas と頼まれたときに使う。"
 ---
 
-# CallCanvas: add line comments to a canvas
+# CallCanvas: add line comments (and window notes) to a canvas
 
 A canvas is a JSON file in the user's project that the browser viewer renders as code windows
 (one window = one method or file excerpt). A line comment is shown as a bubble under that line,
@@ -69,6 +69,49 @@ Several at once (preferred — one write, no quoting issues): write a JSON array
 - Remove: the same arguments with `--remove` (no `--text`).
 - Exit code 1 + `FAILED file:line — reason` for lines that are not on the canvas; the others are
   still written. Fix the line numbers from the reason and retry only the failed ones.
+
+## 3. A one-line note per window (the zoomed-out view)
+
+When the user zooms the canvas out (75 % or less), every window shows a short note instead of its
+code, in letters large enough to read from there; a window without a note shows `Class # method`.
+The notes let the user read the whole flow at a glance: what each method does, and what kind of
+work it is (an entry point, a check, a DB write …):
+
+```
+【入口】注文の受付 → 【チェック・DB更新】在庫チェックと引当 → 【DB更新】在庫を減らす
+                                            → 【エラー】在庫不足
+```
+
+```bash
+{{CALLCANVAS}} note --file src/main/java/com/example/OrderService.java --line 42 --text "【チェック・DB更新】在庫チェックと引当"
+{{CALLCANVAS}} note --window <id> --text "【入口】注文の受付"            # the id from `canvases`
+{{CALLCANVAS}} note --batch /tmp/callcanvas-notes.json            # [{"file": "...", "line": N, "text": "..."} | {"window": "<id>", "text": "..."}]
+```
+
+- A window is picked by any line it shows (file + line, like `comment`) or by its id. One note per
+  window: writing again replaces it; `--remove` drops it. `canvases` shows `note: …`.
+- **Start every note with its kind in 【】**, taken from this list only (same words every time, so
+  the user can scan the canvas for them). Read the method's code to decide; when it does several,
+  give them all, joined with `・`, in the order the method does them (`【チェック・DB更新】`):
+
+  | kind | the method … |
+  |---|---|
+  | 入口 | is where a request comes in: a controller / API handler / screen action, a scheduled job, a message listener |
+  | チェック | checks input, permissions or preconditions and stops (throws / returns an error) when they fail |
+  | 業務ロジック | computes or decides by the business rules (prices, states, allocation …) |
+  | DB更新 | writes to the database: insert / update / delete, `save`, a modifying query, changing a managed entity |
+  | DB参照 | reads from the database: find / query / count |
+  | 外部連携 | calls outside the app: another service's API, mail, messages, files, cache |
+  | エラー | is an exception or turns errors into a response (exception class, `@ExceptionHandler`, error page) |
+  | 変換・表示 | maps data or builds what is shown: DTO / form mapping, a getter or setter, a template, a model for the view |
+
+  Judge by what the method itself does, not by the class name (a controller method that saves
+  through a repository is `【入口・DB更新】`). A method that only delegates gets the kind of what it
+  starts (`【入口】`), not of everything below it.
+- After 【】: a few words on what it does in this flow, not its name again ("在庫チェックと引当",
+  not "placeOrder"). One line (newlines become spaces). In the user's language.
+- When asked to label a canvas, give every window that matters a note, not only some.
+- The user turns the zoomed-out notes off in the viewer's 表示 menu; you only write them.
 
 ## Writing good comments
 

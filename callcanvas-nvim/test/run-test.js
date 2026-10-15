@@ -1001,6 +1001,67 @@ async function testHighlightCli() {
     fs.rmSync(root, { recursive: true, force: true });
 }
 
+async function testNoteCli() {
+    section('callcanvas note (AI writes a window\'s one-line note, no host)');
+    const { withSavedCanvasData } = require('../src/server');
+    const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'callcanvas-note-'));
+    const outDir = path.join(root, 'build', 'call-hierarchy-output');
+    fs.mkdirSync(outDir, { recursive: true });
+    const sample = path.join(REPO_ROOT, 'vscode-callcanvas-viewer/test-fixtures/changeset/sample-contract.json');
+    const changeSet = path.join(outDir, 'callcanvas_changeset_e4f5a6b7.json');
+    fs.copyFileSync(sample, changeSet);
+    const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
+    const win = (p, id) => read(p).windows.find(w => w.id === id);
+    const cli = args => runCli([...args, '--root', root], { cwd: root });
+    const FILE = 'src/main/java/com/example/order/OrderController.java';
+
+    const original = read(changeSet);
+    const one = await cli(['note', '--file', FILE, '--line', '25', '--text', '注文の受付']);
+    check('file + a line of the window -> windows[].windowNote (default canvas = newest)',
+        one.code === 0 && win(changeSet, 'w-order-create').windowNote === '注文の受付'
+        && one.stdout.includes('added') && one.stdout.includes('w-order-create'), one.stdout + one.stderr);
+    const added = await cli(['note', '--file', 'OrderController.java', '--line', '26', '--text', '  注文の\n受付  ', '--canvas', changeSet]);
+    check('an added line picks the window too; the text is made one line (whitespace folded)',
+        added.code === 0 && added.stdout.includes('replaced') && win(changeSet, 'w-order-create').windowNote === '注文の 受付',
+        added.stdout + added.stderr);
+    const replaced = await cli(['note', '--window', 'w-order-create', '--text', '在庫チェック', '--canvas', changeSet]);
+    check('--window <id> alone picks the window and replaces the note',
+        replaced.code === 0 && replaced.stdout.includes('replaced') && win(changeSet, 'w-order-create').windowNote === '在庫チェック',
+        replaced.stdout + replaced.stderr);
+    const same = await cli(['note', '--window', 'w-order-create', '--text', '在庫チェック', '--canvas', changeSet]);
+    check('writing the same note again is idempotent ("already")', same.code === 0 && same.stdout.includes('already'), same.stdout);
+    const strip = d => JSON.stringify(d, (k, v) => (k === 'windowNote') ? undefined : v);
+    check('nothing but windowNote changes in the JSON', strip(read(changeSet)) === strip(original));
+
+    const listed = await cli(['canvases', '--canvas', changeSet]);
+    check('canvases shows the note', listed.stdout.includes('note: 在庫チェック'), listed.stdout);
+
+    const empty = await cli(['note', '--window', 'w-order-create', '--canvas', changeSet]);
+    const nowhere = await cli(['note', '--window', 'w-none', '--text', 'x', '--canvas', changeSet]);
+    const offCanvas = await cli(['note', '--file', 'OrderController.java', '--line', '2', '--text', 'x', '--canvas', changeSet]);
+    check('no text / an unknown window / a line not shown: FAILED, exit 1',
+        empty.code === 1 && empty.stdout.includes('text is required')
+        && nowhere.code === 1 && nowhere.stdout.includes('w-none')
+        && offCanvas.code === 1 && offCanvas.stdout.includes('not shown'), empty.stdout + nowhere.stdout + offCanvas.stdout);
+
+    const html = '<script>window.CALLCANVAS_CONFIG = {\n'
+        + '            initialData: {"windows":[],"connections":[]},\n'
+        + '            jsonFilePath: "x"\n        };</script>';
+    const served = extractInitialData(withSavedCanvasData(html, changeSet));
+    check('a browser reload serves the note (the host reads the JSON on disk)',
+        !!served && served.windows.find(w => w.id === 'w-order-create').windowNote === '在庫チェック');
+
+    const batchFile = path.join(root, 'batch.json');
+    fs.writeFileSync(batchFile, JSON.stringify([{ window: 'w-order-create' }]));
+    const off = await cli(['note', '--batch', batchFile, '--remove', '--canvas', changeSet]);
+    const offAgain = await cli(['note', '--window', 'w-order-create', '--remove', '--canvas', changeSet]);
+    check('--remove (batch) drops windowNote; removing again says "no note" and does not fail',
+        off.code === 0 && off.stdout.includes('removed') && !('windowNote' in win(changeSet, 'w-order-create'))
+        && offAgain.code === 0 && offAgain.stdout.includes('no note'), off.stdout + offAgain.stdout);
+    check('after removing, the JSON is as it was', JSON.stringify(read(changeSet)) === JSON.stringify(original));
+    fs.rmSync(root, { recursive: true, force: true });
+}
+
 function testGlob() {
     section('glob translation (workspace.findFiles)');
     check('**/pom.xml matches a nested file', globToRegExp('**/pom.xml').test('a/b/pom.xml'));
@@ -1529,6 +1590,7 @@ async function main() {
     await testIndexHook();
     await testCommentCli();
     await testHighlightCli();
+    await testNoteCli();
     await testEvidenceCli();
 
     if (!fs.existsSync(TARGET_FILE)) {

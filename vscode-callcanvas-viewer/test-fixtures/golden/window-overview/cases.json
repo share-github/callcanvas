@@ -1,0 +1,180 @@
+[
+  {
+    "label": "既定（on）: 倍率 75% 以下で一言、一言の無いウィンドウは クラス # メソッド",
+    "input": {
+      "zooms": [
+        1,
+        0.8,
+        0.76,
+        0.75,
+        0.5,
+        0.3
+      ],
+      "windows": [
+        {
+          "id": "a",
+          "displayName": "OrderService # placeOrder",
+          "filePath": "src/OrderService.java",
+          "startLine": 10,
+          "code": "x();",
+          "windowNote": "在庫チェック",
+          "language": "java"
+        },
+        {
+          "id": "b",
+          "displayName": "Order # getId",
+          "filePath": "src/Order.java",
+          "startLine": 3,
+          "code": "y();",
+          "language": "java"
+        },
+        {
+          "id": "c",
+          "filePath": "src/main/resources/templates/order.html",
+          "startLine": 1,
+          "code": "<p/>",
+          "windowNote": "  ",
+          "language": null
+        }
+      ]
+    },
+    "expected": {
+      "active": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      "text": [
+        {
+          "text": "在庫チェック",
+          "note": true
+        },
+        {
+          "text": "Order # getId",
+          "note": false
+        },
+        {
+          "text": "order.html",
+          "note": false
+        }
+      ],
+      "kind": [],
+      "menuLabel": "🔭 引きで一言を表示しない（コードのまま縮小）",
+      "saved": {
+        "overviewDisplay": null,
+        "windowNote": [
+          "在庫チェック",
+          null,
+          null
+        ]
+      }
+    }
+  },
+  {
+    "label": "off: どの倍率でもコードのまま、保存は off",
+    "input": {
+      "setting": "off",
+      "zooms": [
+        1,
+        0.5,
+        0.3
+      ],
+      "windows": [
+        {
+          "id": "a",
+          "displayName": "OrderService # placeOrder",
+          "filePath": "src/OrderService.java",
+          "startLine": 10,
+          "code": "x();",
+          "windowNote": "在庫チェック",
+          "language": "java"
+        }
+      ]
+    },
+    "expected": {
+      "active": [
+        false,
+        false,
+        false
+      ],
+      "text": [
+        {
+          "text": "在庫チェック",
+          "note": true
+        }
+      ],
+      "kind": [],
+      "menuLabel": "🔭 引きで一言を表示（倍率 75% 以下）",
+      "saved": {
+        "overviewDisplay": "off",
+        "windowNote": [
+          "在庫チェック"
+        ]
+      }
+    }
+  },
+  {
+    "label": "未知の値は on",
+    "input": {
+      "setting": "xyz",
+      "zooms": [
+        0.4
+      ],
+      "windows": []
+    },
+    "expected": {
+      "active": [
+        true
+      ],
+      "text": [],
+      "kind": [],
+      "menuLabel": "🔭 引きで一言を表示しない（コードのまま縮小）",
+      "saved": {
+        "overviewDisplay": null,
+        "windowNote": []
+      }
+    }
+  },
+  {
+    "label": "先頭の【種類】を分ける（複数・空白・本文の無いもの・途中の【】・閉じない【）",
+    "input": {
+      "setting": "on",
+      "zooms": [],
+      "windows": [],
+      "notes": [
+        "【チェック・DB更新】在庫チェックと引当",
+        "【入口】 注文の受付",
+        "【エラー】",
+        "注文の【受付】",
+        "【閉じない 在庫",
+        "在庫チェック"
+      ]
+    },
+    "expected": {
+      "active": [],
+      "text": [],
+      "kind": [
+        {
+          "kind": "【チェック・DB更新】",
+          "text": "在庫チェックと引当"
+        },
+        {
+          "kind": "【入口】",
+          "text": "注文の受付"
+        },
+        null,
+        null,
+        null,
+        null
+      ],
+      "menuLabel": "🔭 引きで一言を表示しない（コードのまま縮小）",
+      "saved": {
+        "overviewDisplay": null,
+        "windowNote": []
+      }
+    }
+  }
+]
