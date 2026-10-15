@@ -662,6 +662,13 @@ body.comment-display-focus .code-line-row:has(+ .line-comment-bubble) > :first-c
     color: #3fb950;
     background: rgba(35, 134, 54, 0.12);
 }
+/* "after" diff display (data.diffDisplay): the new code only — the removed rows, their comments and the old line
+   numbers are hidden; the added rows keep their green and + marker */
+body.diff-display-after .code-line-row.diff-removed-row,
+body.diff-display-after .code-line-row.diff-removed-row + .line-comment-bubble,
+body.diff-display-after .line-number-old {
+    display: none;
+}
 /* --- End diff styles --- */
 
 .code-line.warning {
@@ -1583,4 +1590,58 @@ body.vscode-high-contrast-light .group-frame-count {
 .code-window.change-flag-deleted .code-area,
 .code-window.change-flag-deletedMethod .code-area {
     background: rgba(220, 70, 70, 0.07);
+}
+
+/* --- e2e evidence (callcanvas evidence) ---
+   The lines that recede lose the diff green on the code (no highlight at all; the line number and +/- columns keep
+   the normal diff green, so they still read as added). The lines that stay — the ones the e2e did not reach — keep
+   the green and stand out. Hatching was tried: any stripe strong enough to see made the code hard to read.
+   Partial (an untaken branch or instruction) also gets the amber bar, missed (never run) the red bar on the line
+   number. Which lines recede: the "unreached" mode (default, body.evidence-mode-unreached) = all but the lines the e2e
+   did not (fully) reach, declarations and comments too; the "reached" mode = the lines the e2e ran. */
+body:not(.evidence-mode-unreached) .code-area .code-line.diff-added.evidence-proven,
+body:not(.evidence-mode-unreached) .code-area .code-line.diff-added.evidence-partial,
+body.evidence-mode-unreached .code-area .code-line.diff-added.evidence-proven,
+body.evidence-mode-unreached .code-area .code-line.diff-added.evidence-none {
+    background-color: transparent;
+}
+.code-line-row.evidence-row-partial > .line-number,
+.code-line-row.evidence-row-partial > .line-number-new {
+    box-shadow: inset 3px 0 0 #d29922;
+}
+.code-line-row.evidence-row-missed > .line-number,
+.code-line-row.evidence-row-missed > .line-number-new {
+    box-shadow: inset 3px 0 0 #f85149;
+}
+body.evidence-off .code-area .code-line.diff-added[class*="evidence-"] {
+    background-color: rgba(35, 134, 54, 0.25) !important; /* .code-line.diff-added */
+}
+body.evidence-off .code-line-row[class*="evidence-row-"] > .line-number,
+body.evidence-off .code-line-row[class*="evidence-row-"] > .line-number-new {
+    box-shadow: none;
+}
+
+/* e2e menu: the hatching toggle shows its state as an ON / OFF switch */
+.toolbar-dropdown-item.evidence-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.evidence-switch {
+    display: inline-block;
+    min-width: 52px;
+    min-height: 20px;
+    padding: 2px 0;
+    border-radius: 999px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: bold;
+    color: #8b949e;
+    background: #30363d;
+    border: 1px solid #484f58;
+}
+.evidence-switch.on {
+    color: #ffffff;
+    background: #238636;
+    border-color: #2ea043;
 }

@@ -593,12 +593,13 @@ end
 
 --- The Claude Code skills :CallCanvasInstallSkill writes (skill/<name>/SKILL.md.tmpl).
 --- The templates are not `.md` because build-public.sh drops `*.md`.
-local SKILLS = { 'callcanvas-comment', 'callcanvas-highlight', 'callcanvas-index', 'callcanvas-open' }
+local SKILLS = { 'callcanvas-comment', 'callcanvas-evidence', 'callcanvas-highlight', 'callcanvas-index', 'callcanvas-open' }
 
 --- Write the Claude Code skills (`callcanvas-comment`: comment on canvases, `callcanvas-highlight`: highlight
 --- lines on canvases, `callcanvas-open`: open a canvas and hand the URL to the user (`{{HOST_ARGS}}` = this
 --- config's --host / --port, so a host the AI starts is reachable like one :CallCanvas starts), `callcanvas-index`: build /
---- update the Java call index) from skill/<name>/SKILL.md.tmpl with this machine's CLI command filled
+--- update the Java call index, `callcanvas-evidence`: the e2e evidence report and the change set with the e2e's
+--- coverage) from skill/<name>/SKILL.md.tmpl with this machine's CLI command filled
 --- in, so Claude Code in any repository can use them.
 --- Pure Lua file I/O: no shell, works the same in a container, on macOS and on Windows.
 --- `skills_dir` defaults to $CLAUDE_CONFIG_DIR/skills or ~/.claude/skills.

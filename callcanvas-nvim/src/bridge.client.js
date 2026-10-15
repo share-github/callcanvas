@@ -41,6 +41,12 @@
                 // A double-click on a window title asks the host to open the file. In a
                 // browser there is no editor pane, so also (or instead) show the file
                 // here — see callcanvas.openFileMode.
+                // The e2e evidence report of this canvas (viewer's e2e menu): served by the host — the file is
+                // in the project, out of a browser's reach. Opened in this click, so the new tab is allowed.
+                if (message && message.command === 'openEvidenceReport') {
+                    window.open(url('/evidence/' + encodeURIComponent(CANVAS_ID)), '_blank');
+                    return;
+                }
                 if (message && message.command === 'openFile') {
                     showFile(message.filePath, message.line);
                     if (!NVIM_JUMP) {

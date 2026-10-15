@@ -91,6 +91,28 @@ const testRegistry = {
         fn: wv.canvasFilterLabel,
         args: (input) => [input.kind, input.key],
     },
+    // e2e エビデンス（callcanvas evidence）: 作り直したキャンバスに、同じコードのファイルだけ引き継ぐ
+    'carry-evidence': {
+        fn: ext.carryEvidence,
+        args: (input) => [input.oldJson, input.newData],
+        clone: true,
+    },
+    // e2e エビデンスの描画: 行の分類・ウィンドウの行データ（古い・削除内容は無し）・変更行の内訳・保存で保持
+    'e2e-evidence': {
+        fn: (input) => {
+            const windows = (input.windows || []).map(w => wv.normalizeWindowData(w));
+            const out = {};
+            if (input.covs) out.classify = input.covs.map(c => wv.classifyEvidenceLine(c));
+            if (input.sessionsEvidence !== undefined) out.outside = wv.evidenceSessionsOutsideE2e(input.sessionsEvidence).map(sn => sn.id);
+            if (input.windows) {
+                out.windowLines = Object.fromEntries(windows.map(w => [w.id, wv.evidenceLinesForWindow(input.evidence, w)]));
+                out.summary = wv.summarizeEvidence(input.evidence, windows);
+                out.savedEvidence = wv.buildSaveData({ windows, connections: [], evidence: input.evidence }).evidence ?? null;
+            }
+            return out;
+        },
+        args: (input) => [input],
+    },
     'carry-canvas-filters': {
         fn: ext.carryCanvasFilters,
         args: (input) => [input.oldJson, input.newData],
@@ -197,12 +219,27 @@ const testRegistry = {
     'calc-full-height-window-height': {
         // commentDisplay null → undefined (the canvas default; no currentData in the sandbox = "always")
         fn: wv.calcFullHeightWindowHeight,
-        args: (input) => [input.windowData, input.commentDisplay === null ? undefined : input.commentDisplay],
+        args: (input) => [input.windowData, input.commentDisplay === null ? undefined : input.commentDisplay, input.diffDisplay],
     },
     'comment-display': {
         // mode (normalizeCommentDisplay) and the 表示 menu item's label (the mode it switches to)
         fn: (value) => ({ mode: wv.normalizeCommentDisplay(value), menuLabel: wv.commentDisplayMenuLabel(value) }),
         args: (input) => [input.value],
+    },
+    // 差分の表示（before/after ⇄ after のみ）: モードとメニューの文言・after では削除行を数えない（高さ）・保存は after だけ
+    'diff-display': {
+        fn: (input) => {
+            const w = wv.normalizeWindowData(input.windowData);
+            w.code = input.code; // the diff overlay's rows (added / removed) as the viewer holds them
+            return {
+                mode: wv.normalizeDiffDisplay(input.value),
+                menuLabel: wv.diffDisplayMenuLabel(input.value),
+                lineCount: wv.getLineCount(w, input.value),
+                fullHeight: wv.calcFullHeightWindowHeight(w, 'always', input.value),
+                saved: wv.buildSaveData({ windows: [], connections: [], diffDisplay: input.value }).diffDisplay ?? null,
+            };
+        },
+        args: (input) => [input],
     },
     'find-commented-window-ids': {
         fn: wv.findCommentedWindowIds,
@@ -231,7 +268,7 @@ const testRegistry = {
     },
     'get-line-count': {
         fn: wv.getLineCount,
-        args: (input) => [input.windowData],
+        args: (input) => [input.windowData, input.diffDisplay],
     },
     'highlight-text-in-html': {
         fn: wv.highlightTextInHTML,

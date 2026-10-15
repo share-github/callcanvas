@@ -1,0 +1,522 @@
+[
+  {
+    "label": "line class from [mi, ci, mb, cb]: all run / untaken branch / unrun instruction (lambda) / never run / no data",
+    "input": {
+      "covs": [
+        [
+          0,
+          4,
+          0,
+          2
+        ],
+        [
+          0,
+          3,
+          1,
+          1
+        ],
+        [
+          5,
+          3,
+          0,
+          0
+        ],
+        [
+          6,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        null,
+        [
+          1,
+          2
+        ]
+      ]
+    },
+    "expected": {
+      "classify": [
+        "proven",
+        "partial",
+        "partial",
+        "missed",
+        null,
+        null,
+        null
+      ]
+    }
+  },
+  {
+    "label": "window lines: exact key, suffix key, stale file, deleted (base) content, file without evidence",
+    "input": {
+      "evidence": {
+        "kind": "e2e",
+        "files": {
+          "src/main/java/a/OrderService.java": {
+            "lines": {
+              "10": [
+                0,
+                3,
+                0,
+                0
+              ],
+              "11": [
+                2,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "a/Order.java": {
+            "lines": {
+              "5": [
+                0,
+                1,
+                0,
+                0
+              ]
+            }
+          },
+          "src/main/java/a/Stale.java": {
+            "stale": true,
+            "reason": "line 3 differs from the canvas"
+          }
+        }
+      },
+      "windows": [
+        {
+          "id": "svc",
+          "filePath": "src/main/java/a/OrderService.java",
+          "startLine": 10,
+          "code": "run();\nthrow x;",
+          "language": "java"
+        },
+        {
+          "id": "ord",
+          "filePath": "module/src/main/java/a/Order.java",
+          "startLine": 5,
+          "code": "id = 1;",
+          "language": "java"
+        },
+        {
+          "id": "stale",
+          "filePath": "src/main/java/a/Stale.java",
+          "startLine": 3,
+          "code": "x();",
+          "language": "java"
+        },
+        {
+          "id": "deleted",
+          "filePath": "src/main/java/a/OrderService.java",
+          "startLine": 10,
+          "code": "old();",
+          "change": {
+            "kind": "deleted",
+            "source": "base"
+          },
+          "language": "java"
+        },
+        {
+          "id": "tpl",
+          "filePath": "src/main/resources/templates/a.html",
+          "startLine": 1,
+          "code": "<p>",
+          "language": null
+        }
+      ]
+    },
+    "expected": {
+      "windowLines": {
+        "svc": {
+          "10": [
+            0,
+            3,
+            0,
+            0
+          ],
+          "11": [
+            2,
+            0,
+            0,
+            0
+          ]
+        },
+        "ord": {
+          "5": [
+            0,
+            1,
+            0,
+            0
+          ]
+        },
+        "stale": null,
+        "deleted": null,
+        "tpl": null
+      },
+      "summary": {
+        "proven": 0,
+        "partial": 0,
+        "missed": 0,
+        "none": 0,
+        "stale": 0,
+        "outside": 0,
+        "staleFiles": []
+      },
+      "savedEvidence": {
+        "kind": "e2e",
+        "files": {
+          "src/main/java/a/OrderService.java": {
+            "lines": {
+              "10": [
+                0,
+                3,
+                0,
+                0
+              ],
+              "11": [
+                2,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "a/Order.java": {
+            "lines": {
+              "5": [
+                0,
+                1,
+                0,
+                0
+              ]
+            }
+          },
+          "src/main/java/a/Stale.java": {
+            "stale": true,
+            "reason": "line 3 differs from the canvas"
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "summary of the changed lines: a line shown by two windows counts once; outside / stale / no-data lines; lines outside the windows are not counted",
+    "input": {
+      "evidence": {
+        "kind": "e2e",
+        "files": {
+          "src/A.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                0,
+                0
+              ],
+              "3": [
+                0,
+                3,
+                1,
+                1
+              ],
+              "4": [
+                6,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "src/S.java": {
+            "stale": true,
+            "reason": "line 1 changed after the e2e"
+          }
+        }
+      },
+      "windows": [
+        {
+          "id": "a1",
+          "filePath": "src/A.java",
+          "startLine": 1,
+          "code": "void a() {\n  x();\n  if (y) {\n    throw e;\n  }",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 9,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "a2",
+          "filePath": "src/A.java",
+          "startLine": 2,
+          "code": "  x();\n  if (y) {",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 9,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "s",
+          "filePath": "src/S.java",
+          "startLine": 1,
+          "code": "a;\nb;",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "t",
+          "filePath": "src/t.html",
+          "startLine": 1,
+          "code": "<p>\n</p>",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 2,
+                "lines": []
+              }
+            ]
+          },
+          "language": null
+        },
+        {
+          "id": "plain",
+          "filePath": "src/A.java",
+          "startLine": 20,
+          "code": "z();",
+          "language": "java"
+        }
+      ]
+    },
+    "expected": {
+      "windowLines": {
+        "a1": {
+          "2": [
+            0,
+            3,
+            0,
+            0
+          ],
+          "3": [
+            0,
+            3,
+            1,
+            1
+          ],
+          "4": [
+            6,
+            0,
+            0,
+            0
+          ]
+        },
+        "a2": {
+          "2": [
+            0,
+            3,
+            0,
+            0
+          ],
+          "3": [
+            0,
+            3,
+            1,
+            1
+          ],
+          "4": [
+            6,
+            0,
+            0,
+            0
+          ]
+        },
+        "s": null,
+        "t": null,
+        "plain": {
+          "2": [
+            0,
+            3,
+            0,
+            0
+          ],
+          "3": [
+            0,
+            3,
+            1,
+            1
+          ],
+          "4": [
+            6,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "summary": {
+        "proven": 1,
+        "partial": 1,
+        "missed": 1,
+        "none": 2,
+        "stale": 1,
+        "outside": 2,
+        "staleFiles": [
+          {
+            "file": "src/S.java",
+            "reason": "line 1 changed after the e2e"
+          }
+        ]
+      },
+      "savedEvidence": {
+        "kind": "e2e",
+        "files": {
+          "src/A.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                0,
+                0
+              ],
+              "3": [
+                0,
+                3,
+                1,
+                1
+              ],
+              "4": [
+                6,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "src/S.java": {
+            "stale": true,
+            "reason": "line 1 changed after the e2e"
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "no evidence: nothing drawn, empty summary, not saved",
+    "input": {
+      "windows": [
+        {
+          "id": "a",
+          "filePath": "src/A.java",
+          "startLine": 1,
+          "code": "x();",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        }
+      ]
+    },
+    "expected": {
+      "windowLines": {
+        "a": null
+      },
+      "summary": {
+        "proven": 0,
+        "partial": 0,
+        "missed": 0,
+        "none": 0,
+        "stale": 0,
+        "outside": 0,
+        "staleFiles": []
+      },
+      "savedEvidence": null
+    }
+  },
+  {
+    "label": "JaCoCo runs outside the e2e (e.g. unit tests merged in): only duringE2e false counts; unchecked (no flag) and no sessions are not",
+    "input": {
+      "sessionsEvidence": {
+        "kind": "e2e",
+        "sessions": [
+          {
+            "id": "app",
+            "start": "t1",
+            "dump": "t2",
+            "duringE2e": true
+          },
+          {
+            "id": "junit",
+            "start": "t0",
+            "dump": "t0",
+            "duringE2e": false
+          },
+          {
+            "id": "unchecked",
+            "start": "t1",
+            "dump": "t2"
+          }
+        ],
+        "files": {}
+      }
+    },
+    "expected": {
+      "outside": [
+        "junit"
+      ]
+    }
+  },
+  {
+    "label": "no sessions recorded (older evidence): nothing to warn",
+    "input": {
+      "sessionsEvidence": {
+        "kind": "e2e",
+        "files": {}
+      }
+    },
+    "expected": {
+      "outside": []
+    }
+  }
+]

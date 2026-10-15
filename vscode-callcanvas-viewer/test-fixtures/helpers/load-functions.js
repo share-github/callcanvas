@@ -405,6 +405,9 @@ function loadExtensionHostFunctions() {
         'resolveDeclarationLine',
         'buildReanalysisPlan',
         'preserveLineComments',
+        'evidenceWindowLines',
+        'evidenceFileLines',
+        'carryEvidence',
         'carryCanvasFilters',
         'withAnalysisMetadata',
         'summarizeReanalysis',
@@ -571,6 +574,8 @@ function loadWebviewFunctions(settingsOverride) {
         'computeWindowDeletion',
         'findCommentedWindowIds',
         'normalizeCommentDisplay',
+        'normalizeDiffDisplay',
+        'diffDisplayMenuLabel',
         'commentDisplayMenuLabel',
         'mergeSymbols',
         'adoptWindowRefs',
@@ -607,6 +612,12 @@ function loadWebviewFunctions(settingsOverride) {
         'stepPrev',
         'stepStateFromRow',
         'findStepPathTo',
+        // e2e evidence (callcanvas evidence)
+        'classifyEvidenceLine',
+        'findEvidenceFile',
+        'evidenceLinesForWindow',
+        'summarizeEvidence',
+        'evidenceSessionsOutsideE2e',
     ];
 
     const codeFragments = [];

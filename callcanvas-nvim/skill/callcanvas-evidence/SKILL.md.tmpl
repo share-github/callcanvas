@@ -1,0 +1,163 @@
+---
+name: callcanvas-evidence
+description: "e2e テストまで書いた変更について、e2e の画面キャプチャのエビデンスレポート（人が最初に確認する）と、e2e が届かなかった行だけ差分の緑で残した CallCanvas の変更集合キャンバスを出す。人はキャプチャで挙動を確認し、緑で残った行（ハンドリング・通らなかった分岐）だけを読む。「エビデンス付きの変更集合キャンバスを出して」「e2e で通っていないところを見せて」「どこをレビューすればいい？」や、e2e evidence / evidence report / the change set with e2e coverage / callcanvas evidence と頼まれたときに使う。"
+---
+
+# CallCanvas: the change with its e2e evidence
+
+You wrote the change, its unit / integration tests and its e2e tests. Nobody can review every line
+you write, so the user reviews in two steps:
+
+1. **The evidence report** — the screenshots of every e2e scenario. The user checks that the app
+   behaves as asked. A failed scenario means no review: you fix it and run again.
+2. **The change-set canvas** — the change drawn by CallCanvas. The lines the e2e ran lose the diff
+   green; the lines it did not reach (handling it never triggered, a branch never taken) keep it, and
+   those are what the user reads.
+
+```
+CALLCANVAS = {{CALLCANVAS}}
+HOST_ARGS ={{HOST_ARGS}}
+```
+
+Run every command from the project (repository) directory, or pass `--root <dir>`. Pass the HOST_ARGS
+above (when not empty) to `changeset`: they are the address the user's browser reaches the host on.
+Coverage is Java only (JaCoCo): templates and scripts are on the canvas without it.
+
+## What the e2e run must produce
+
+Look for what the project already has first (an e2e script that starts the app with a JaCoCo agent, a
+test fixture that writes `meta.json` next to its screenshots) and reuse it. Add what is missing — it is
+test tooling — and tell the user what you added.
+
+**A. Line coverage of the whole e2e run, as one JaCoCo XML report.** The app the e2e drives runs with
+the JaCoCo agent; all scenarios run against that one process; the coverage file is written when the JVM
+exits:
+
+```bash
+java -javaagent:<jacocoagent.jar>=destfile=build/jacoco/e2e.exec -jar <app.jar> &   # the runtime agent jar
+# … wait for the app, run all e2e scenarios …
+kill <pid>; wait <pid>                     # SIGTERM: the agent writes e2e.exec at JVM exit (not kill -9)
+java -jar <jacococli.jar> report build/jacoco/e2e.exec \
+  --classfiles <compiled main classes> --sourcefiles <main source dir> --xml build/reports/jacoco/e2e/e2e.xml
+```
+
+The agent jar: Gradle — a configuration with `org.jacoco:org.jacoco.agent:<version>:runtime` copied
+to a known path, and a `JacocoReport` task whose `executionData` is the e2e exec (instead of
+jacococli); Maven — `org.jacoco:org.jacoco.agent:<version>:runtime` via `dependency:copy`, and
+`jacoco:report` with `dataFile` set to the e2e exec. Run against the real app (a test database such as
+H2 is fine); do not mock your own code in the e2e.
+
+**B. Screenshots per scenario.** Each scenario writes `<evidence dir>/<scenario>/NN.png` and
+`<evidence dir>/<scenario>/meta.json`:
+
+```json
+{ "title": "注文 › 在庫を超える数量はエラーになる", "file": "tests/order.spec.ts", "line": 39,
+  "status": "passed", "error": null, "steps": [{ "png": "01.png", "caption": "在庫 2 に対して 3 を注文するとエラー" }] }
+```
+
+`status` is the test runner's (`passed` / `failed` / `timedOut` / `interrupted` / `skipped`). With
+Playwright, an automatic fixture does it for every test (also the ones that take no screenshot, so
+they show up as "no screenshots", and a failing one gets its last screen):
+
+```ts
+import { test as base } from '@playwright/test';
+import * as fs from 'fs';
+import * as path from 'path';
+
+export const EVIDENCE_DIR = path.join(__dirname, '..', 'evidence');
+
+export const test = base.extend<{ capture: (caption: string) => Promise<void> }>({
+  capture: [async ({ page }, use, testInfo) => {
+    const dir = path.join(EVIDENCE_DIR, testInfo.titlePath.slice(1).join('__').replace(/[^\p{L}\p{N}_-]+/gu, '_'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const steps: { png: string; caption: string }[] = [];
+    const shoot = async (caption: string) => {
+      const png = `${String(steps.length + 1).padStart(2, '0')}.png`;
+      await page.screenshot({ path: path.join(dir, png), fullPage: true });
+      steps.push({ png, caption });
+    };
+    await use(shoot);
+    if (testInfo.status !== testInfo.expectedStatus && !page.isClosed()) await shoot('失敗時の画面').catch(() => {});
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({
+      title: testInfo.titlePath.slice(1).join(' › '), file: path.relative(path.join(__dirname, '..'), testInfo.file),
+      line: testInfo.line, status: testInfo.status, error: testInfo.error?.message ?? null, steps }, null, 2));
+  }, { auto: true }],
+});
+export { expect } from '@playwright/test';
+```
+
+The tests import `test` / `expect` from it and call `await capture('what the screen shows')` after
+each step worth seeing. The user verifies only what is on the screen: show the outcome, not just the
+click (after saving, the list or detail page with the saved values; after an error, the message).
+Captions say what the screen proves. Never fake, edit or reuse screenshots.
+
+## Steps
+
+1. **Decide which change the canvas shows.** A commit (`changeset <hash>`) or the uncommitted changes
+   (`changeset workbench` = `git diff HEAD`: tracked files only — new files you created are missing
+   until they are committed or added). Do not commit unless the user lets you; when new files would be
+   missing, tell the user and ask.
+2. **Run the e2e with coverage** (A and B) on exactly that code. If any scenario fails, fix the code or
+   the test and run again. Do not go on with a failure, and do not drop a failing scenario to get green.
+3. **Find the coverage report this run wrote — the e2e run's only.** Its place depends on the project
+   (for example `build/reports/jacoco/**/*.xml`, `target/site/jacoco*/jacoco.xml`, or what the e2e
+   script prints); find it, do not guess a path. See "The coverage must be the e2e's only" below.
+   A multi-module project: one report that covers the modules (an aggregate of the e2e exec). No XML =
+   the exec was not turned into a report yet.
+4. **Make the evidence report:**
+   ```bash
+   {{CALLCANVAS}} evidence-report --evidence <evidence dir>
+   ```
+   It writes `<evidence dir>/report.html` (screenshots inlined). Exit 1 = a scenario failed: back to 2.
+5. **Open the change-set canvas:**
+   ```bash
+   {{CALLCANVAS}} changeset <hash>|workbench{{HOST_ARGS}}
+   ```
+   It prints the canvas URL (the callcanvas-open skill has the details).
+6. **Write the coverage onto it, right away** (no code edits since the e2e run):
+   ```bash
+   {{CALLCANVAS}} evidence --coverage <the e2e JaCoCo XML> --evidence <evidence dir>
+   ```
+   - `CHECK …`: the report could not be confirmed as the e2e run's only (below). It was written anyway.
+     **Ask the user** and show them the CHECK line and which report you passed; do not decide yourself,
+     do not hide it.
+   - `STALE <file>`: the canvas shows other code than the e2e ran on (you edited it after the run).
+     Run the e2e again (2–3) and write it again.
+   - `FAILED e2e failed`: a scenario failed; the evidence was removed. Back to 2.
+   - No file of the canvas in the report: the wrong report (3), or the change has no Java code.
+7. **Give the user the canvas URL**, and say:
+   - first open the evidence report: the canvas's **e2e** menu → **📸 エビデンスレポートを開く**
+     (or the report.html path) and check the screenshots; if something is wrong, tell you — you fix it
+     and run again;
+   - then on the canvas, the code lines still **green** are the ones the e2e did not reach: review
+     those. A yellow bar on the line number = partly run (an untaken branch, a lambda that never ran);
+     red = never run. The e2e menu counts them and switches which lines lose their green.
+
+## The coverage must be the e2e's only
+
+The canvas tells the user "these lines the e2e did not reach — read them". Coverage from unit or
+integration tests (JUnit, `@SpringBootTest` …) merged into the report marks almost every line as run:
+the error handling the unit tests call directly loses its highlight, and the user skips exactly the
+lines nobody checked on a screen. So:
+
+- Pass the report made **from the e2e exec alone** (the app's agent during the e2e run). Not
+  `jacocoTestReport.xml` / `target/site/jacoco/jacoco.xml` (unit tests), not a merged / aggregate report
+  that also reads `test.exec` / `jacoco-it.exec`, not one a build plugin made from all execs.
+- When the project's build merges them (one `jacoco.exec` for everything, `jacoco:merge`, a report task
+  with `executionData` of all tasks), make a separate report from the e2e exec, or ask the user.
+- `callcanvas evidence` compares the JVM runs recorded in the report (`<sessioninfo>`) with the time
+  the e2e scenarios ran (their meta.json). A run outside it is printed as `CHECK` and shown on the
+  canvas (⚠ in the e2e menu). It is not an error — the user decides. Tell them; when they say it is
+  the wrong report, fix it and write the evidence again.
+- When you are not sure the report is the e2e's only (an unfamiliar build, several XML files, no
+  `--evidence` so it could not be checked), ask the user before handing over the canvas.
+
+## Do not
+
+- Do not call the lines the e2e ran "verified": they ran in a scenario whose screens the user checked —
+  a value no screen shows was not checked.
+- Do not write evidence for code that changed after the run, or for a run with a failure.
+- Do not pass a report with unit / integration test coverage in it, and do not decide on your own that
+  a `CHECK` is fine.
+- When the user asks to drop the coverage from a canvas: `{{CALLCANVAS}} evidence --remove`.

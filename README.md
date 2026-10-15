@@ -202,7 +202,7 @@ nvim で `:CallCanvasInstall` を実行する。以下の hook と skill をま�
   ターンの終わり（`Stop`）に `callcanvas notify`（ライブ変更集合）、ターンの終わりに `callcanvas index-hook`（インデックスの差分更新）を
   呼ぶ hook を足す（既存の設定と hook は残す）。特定のリポジトリだけにするなら CLI で
   `node <このリポジトリ>/callcanvas-nvim/src/cli.js install-hook --settings <リポジトリ>/.claude/settings.local.json`
-- skill: `~/.claude/skills/callcanvas-comment/SKILL.md`（キャンバスへのコメント）・`callcanvas-highlight/SKILL.md`（キャンバスの行のハイライト）・`callcanvas-open/SKILL.md`（キャンバスを開いて URL を渡す）と `callcanvas-index/SKILL.md`（インデックスの構築・更新）に、
+- skill: `~/.claude/skills/callcanvas-comment/SKILL.md`（キャンバスへのコメント）・`callcanvas-highlight/SKILL.md`（キャンバスの行のハイライト）・`callcanvas-open/SKILL.md`（キャンバスを開いて URL を渡す）・`callcanvas-evidence/SKILL.md`（e2e のエビデンスと変更集合キャンバス）と `callcanvas-index/SKILL.md`（インデックスの構築・更新）に、
   この環境の CLI のパスを埋めて書き出す。sh を使わないので macOS / Windows / コンテナで同じ。特定のリポジトリだけなら
   `:CallCanvasInstall .claude/skills`（skill の置き場所。hook は上の CLI で）
 - 片方だけなら `:CallCanvasInstallHook[!]` / `:CallCanvasInstallSkill`
@@ -224,6 +224,15 @@ Claude Code にキャンバスを開かせる:
 4. 「OwnerController#showOwner からテンプレートまでを callcanvas で 1 枚に」のように頼むと、AI が関係するファイル（テンプレート・fragment・JS 等）を
    集めて**集合キャンバス**を開く（`callcanvas collection`）。CallCanvas は関係を推測せず、Java / JS / TS ＋行は呼び出し階層、
    ほかはファイル全体、渡したテンプレートどうしは include の線で描く。関係の説明は AI がコメントで付ける
+
+Claude Code に作らせた変更を、e2e のエビデンスで絞ってレビューする:
+
+1. `:CallCanvasInstall` を済ませておく（`callcanvas-evidence` skill）
+2. 機能と e2e（Playwright 等）まで書いた Claude Code に「エビデンス付きの変更集合キャンバスを出して」と頼む。AI は e2e をアプリに
+   JaCoCo agent を付けて流し（FAIL なら直して回し直す）、e2e だけのカバレッジレポートを探して、キャプチャのレポートと変更集合キャンバスを出し URL を返す
+3. まずキャンバスの「e2e」→「📸 エビデンスレポートを開く」で画面キャプチャを見て挙動を確認する（おかしければ AI に直させる）
+4. キャンバスで**緑のまま残った行**（e2e が届かなかった行。行番号の黄 = 一部のみ実行、赤 = 未実行）を重点的に読む。
+   「e2e」に ⚠ が出ていたら、ユニットテスト等のカバレッジが混ざっていないか確認する（AI にも確認を求められる）
 
 Claude Code に大事な行をキャンバス上でハイライトさせる:
 

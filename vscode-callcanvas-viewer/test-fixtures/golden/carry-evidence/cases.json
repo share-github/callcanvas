@@ -1,0 +1,352 @@
+[
+  {
+    "label": "same lines on the regenerated canvas: the file's evidence is kept",
+    "input": {
+      "oldJson": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 10,
+            "code": "a();\nb();"
+          }
+        ],
+        "evidence": {
+          "kind": "e2e",
+          "coverage": "build/e2e.xml",
+          "files": {
+            "src/A.java": {
+              "lines": {
+                "10": [
+                  0,
+                  2,
+                  0,
+                  0
+                ],
+                "11": [
+                  1,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        }
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 10,
+            "code": "a();\nb();"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1",
+          "filePath": "src/A.java",
+          "startLine": 10,
+          "code": "a();\nb();"
+        }
+      ],
+      "evidence": {
+        "kind": "e2e",
+        "coverage": "build/e2e.xml",
+        "files": {
+          "src/A.java": {
+            "lines": {
+              "10": [
+                0,
+                2,
+                0,
+                0
+              ],
+              "11": [
+                1,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "a shown line changed (live refresh after an edit): stale with the line",
+    "input": {
+      "oldJson": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 10,
+            "code": "a();\nb();"
+          }
+        ],
+        "evidence": {
+          "kind": "e2e",
+          "files": {
+            "src/A.java": {
+              "lines": {
+                "10": [
+                  0,
+                  2,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        }
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 10,
+            "code": "a();\nc();"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1",
+          "filePath": "src/A.java",
+          "startLine": 10,
+          "code": "a();\nc();"
+        }
+      ],
+      "evidence": {
+        "kind": "e2e",
+        "files": {
+          "src/A.java": {
+            "stale": true,
+            "reason": "line 11 changed after the e2e"
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "the new canvas shows a line the old one did not (lines moved): stale",
+    "input": {
+      "oldJson": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 10,
+            "code": "a();"
+          }
+        ],
+        "evidence": {
+          "kind": "e2e",
+          "files": {
+            "src/A.java": {
+              "lines": {
+                "10": [
+                  0,
+                  2,
+                  0,
+                  0
+                ]
+              }
+            }
+          }
+        }
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 11,
+            "code": "a();"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1",
+          "filePath": "src/A.java",
+          "startLine": 11,
+          "code": "a();"
+        }
+      ],
+      "evidence": {
+        "kind": "e2e",
+        "files": {
+          "src/A.java": {
+            "stale": true,
+            "reason": "line 11 changed after the e2e"
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "a file no longer on the canvas is dropped; an already stale file stays stale; deleted (base) windows are not compared",
+    "input": {
+      "oldJson": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 1,
+            "code": "a();"
+          },
+          {
+            "id": "w2",
+            "filePath": "src/Gone.java",
+            "startLine": 1,
+            "code": "g();"
+          },
+          {
+            "id": "w3",
+            "filePath": "src/S.java",
+            "startLine": 1,
+            "code": "s();"
+          }
+        ],
+        "evidence": {
+          "kind": "e2e",
+          "files": {
+            "src/A.java": {
+              "lines": {
+                "1": [
+                  0,
+                  1,
+                  0,
+                  0
+                ]
+              }
+            },
+            "src/Gone.java": {
+              "lines": {
+                "1": [
+                  0,
+                  1,
+                  0,
+                  0
+                ]
+              }
+            },
+            "src/S.java": {
+              "stale": true,
+              "reason": "line 1 differs from the canvas"
+            }
+          }
+        }
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 1,
+            "code": "a();"
+          },
+          {
+            "id": "d1",
+            "filePath": "src/A.java",
+            "startLine": 1,
+            "code": "removed();",
+            "change": {
+              "kind": "deleted",
+              "source": "base"
+            }
+          },
+          {
+            "id": "w3",
+            "filePath": "src/S.java",
+            "startLine": 1,
+            "code": "s();"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1",
+          "filePath": "src/A.java",
+          "startLine": 1,
+          "code": "a();"
+        },
+        {
+          "id": "d1",
+          "filePath": "src/A.java",
+          "startLine": 1,
+          "code": "removed();",
+          "change": {
+            "kind": "deleted",
+            "source": "base"
+          }
+        },
+        {
+          "id": "w3",
+          "filePath": "src/S.java",
+          "startLine": 1,
+          "code": "s();"
+        }
+      ],
+      "evidence": {
+        "kind": "e2e",
+        "files": {
+          "src/A.java": {
+            "lines": {
+              "1": [
+                0,
+                1,
+                0,
+                0
+              ]
+            }
+          },
+          "src/S.java": {
+            "stale": true,
+            "reason": "line 1 differs from the canvas"
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "no evidence on the old canvas (or no old canvas): the new canvas is unchanged",
+    "input": {
+      "oldJson": null,
+      "newData": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/A.java",
+            "startLine": 1,
+            "code": "a();"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1",
+          "filePath": "src/A.java",
+          "startLine": 1,
+          "code": "a();"
+        }
+      ]
+    }
+  }
+]

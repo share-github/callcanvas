@@ -347,9 +347,9 @@ export function withAnalysisMetadata(data: any, record: AnalysisRecord): any {
 }
 
 /**
- * Keep the canvas filter (`filters`: windows the person hid on the canvas) and the comment display mode
- * (`commentDisplay`) on a canvas regenerated from scratch (ルート再解析, live change set refresh).
- * Both are the person's intent for this canvas, not analysis output.
+ * Keep the canvas filter (`filters`: windows the person hid on the canvas), the comment display mode
+ * (`commentDisplay`) and the diff display (`diffDisplay`) on a canvas regenerated from scratch (ルート再解析,
+ * live change set refresh). They are the person's intent for this canvas, not analysis output.
  */
 export function carryCanvasFilters(oldJson: any, newData: any): any {
     if (!newData || typeof newData !== 'object') {
@@ -362,6 +362,80 @@ export function carryCanvasFilters(oldJson: any, newData: any): any {
     if (oldJson && oldJson.commentDisplay === 'focus') {
         newData.commentDisplay = 'focus';
     }
+    if (oldJson && oldJson.diffDisplay === 'after') {
+        newData.diffDisplay = 'after';
+    }
+    return carryEvidence(oldJson, newData);
+}
+
+/** line → content of the lines a window shows (not its diff-removed ones), for carryEvidence */
+function evidenceWindowLines(w: any): Map<number, string> {
+    const lines: Map<number, string> = new Map();
+    if (Array.isArray(w.code)) {
+        for (const l of w.code) {
+            if (l && !l.diffType) {
+                lines.set(l.line, l.content);
+            }
+        }
+    } else {
+        const text: string[] = String(w.code ?? '').split('\n');
+        for (let i = 0; i < text.length; i++) {
+            lines.set((w.startLine || 1) + i, text[i]);
+        }
+    }
+    return lines;
+}
+
+/** The lines the windows of one file show (deleted-content windows excluded: old line numbers) */
+function evidenceFileLines(windows: any[], filePath: string): Map<number, string> {
+    const lines: Map<number, string> = new Map();
+    for (const w of windows) {
+        if (!w || w.filePath !== filePath || (w.change && w.change.source === 'base')) {
+            continue;
+        }
+        for (const [n, content] of evidenceWindowLines(w)) {
+            lines.set(n, content);
+        }
+    }
+    return lines;
+}
+
+/**
+ * Keep the e2e evidence (`evidence`, written by `callcanvas evidence`) on a regenerated canvas, file by file,
+ * while it still fits: every line the new canvas shows of the file is shown by the old canvas with the same
+ * number and content (the evidence was checked against those lines when it was written). Otherwise the file
+ * is marked stale (not hatched): its coverage is of other code. Files no longer on the canvas are dropped.
+ */
+export function carryEvidence(oldJson: any, newData: any): any {
+    const evidence = oldJson && oldJson.evidence;
+    if (!newData || typeof newData !== 'object' || !evidence || typeof evidence !== 'object'
+        || !evidence.files || typeof evidence.files !== 'object') {
+        return newData;
+    }
+    const oldWindows: any[] = Array.isArray(oldJson.windows) ? oldJson.windows : [];
+    const newWindows: any[] = Array.isArray(newData.windows) ? newData.windows : [];
+    const files: any = {};
+    for (const filePath of Object.keys(evidence.files)) {
+        const entry = evidence.files[filePath];
+        const now = evidenceFileLines(newWindows, filePath);
+        if (now.size === 0) {
+            continue;
+        }
+        if (entry && entry.stale) {
+            files[filePath] = entry;
+            continue;
+        }
+        const before = evidenceFileLines(oldWindows, filePath);
+        let changed = 0;
+        for (const [n, content] of now) {
+            if (before.get(n) !== content) {
+                changed = n;
+                break;
+            }
+        }
+        files[filePath] = changed ? { stale: true, reason: `line ${changed} changed after the e2e` } : entry;
+    }
+    newData.evidence = Object.assign({}, evidence, { files });
     return newData;
 }
 

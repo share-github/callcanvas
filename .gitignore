@@ -62,3 +62,4 @@ release/.*.vsix.*
 
 # 変更集合キャンバスのデモ（setup.sh の生成物）
 sample-project/sample-changeset-demo/repo/
+sample-project/sample-e2e-evidence/repo/

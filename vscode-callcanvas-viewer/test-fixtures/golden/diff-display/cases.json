@@ -1,0 +1,166 @@
+[
+  {
+    "label": "value 'after'",
+    "input": {
+      "value": "after",
+      "windowData": {
+        "id": "w",
+        "filePath": "src/A.java",
+        "startLine": 1,
+        "code": "a();\nneu();\nc();",
+        "language": "java"
+      },
+      "code": [
+        {
+          "line": 1,
+          "content": "a();"
+        },
+        {
+          "line": 2,
+          "content": "old();",
+          "diffType": "removed",
+          "comment": "消した理由"
+        },
+        {
+          "line": 2,
+          "content": "neu();",
+          "diffType": "added"
+        },
+        {
+          "line": 3,
+          "content": "c();"
+        }
+      ]
+    },
+    "expected": {
+      "mode": "after",
+      "menuLabel": "± 差分を before/after で表示（削除行も出す）",
+      "lineCount": 3,
+      "fullHeight": 137,
+      "saved": "after"
+    }
+  },
+  {
+    "label": "value 'both'",
+    "input": {
+      "value": "both",
+      "windowData": {
+        "id": "w",
+        "filePath": "src/A.java",
+        "startLine": 1,
+        "code": "a();\nneu();\nc();",
+        "language": "java"
+      },
+      "code": [
+        {
+          "line": 1,
+          "content": "a();"
+        },
+        {
+          "line": 2,
+          "content": "old();",
+          "diffType": "removed",
+          "comment": "消した理由"
+        },
+        {
+          "line": 2,
+          "content": "neu();",
+          "diffType": "added"
+        },
+        {
+          "line": 3,
+          "content": "c();"
+        }
+      ]
+    },
+    "expected": {
+      "mode": "both",
+      "menuLabel": "📄 差分を after だけで表示（削除行を隠す）",
+      "lineCount": 4,
+      "fullHeight": 210,
+      "saved": null
+    }
+  },
+  {
+    "label": "value None",
+    "input": {
+      "value": null,
+      "windowData": {
+        "id": "w",
+        "filePath": "src/A.java",
+        "startLine": 1,
+        "code": "a();\nneu();\nc();",
+        "language": "java"
+      },
+      "code": [
+        {
+          "line": 1,
+          "content": "a();"
+        },
+        {
+          "line": 2,
+          "content": "old();",
+          "diffType": "removed",
+          "comment": "消した理由"
+        },
+        {
+          "line": 2,
+          "content": "neu();",
+          "diffType": "added"
+        },
+        {
+          "line": 3,
+          "content": "c();"
+        }
+      ]
+    },
+    "expected": {
+      "mode": "both",
+      "menuLabel": "📄 差分を after だけで表示（削除行を隠す）",
+      "lineCount": 4,
+      "fullHeight": 210,
+      "saved": null
+    }
+  },
+  {
+    "label": "value 'x'",
+    "input": {
+      "value": "x",
+      "windowData": {
+        "id": "w",
+        "filePath": "src/A.java",
+        "startLine": 1,
+        "code": "a();\nneu();\nc();",
+        "language": "java"
+      },
+      "code": [
+        {
+          "line": 1,
+          "content": "a();"
+        },
+        {
+          "line": 2,
+          "content": "old();",
+          "diffType": "removed",
+          "comment": "消した理由"
+        },
+        {
+          "line": 2,
+          "content": "neu();",
+          "diffType": "added"
+        },
+        {
+          "line": 3,
+          "content": "c();"
+        }
+      ]
+    },
+    "expected": {
+      "mode": "both",
+      "menuLabel": "📄 差分を after だけで表示（削除行を隠す）",
+      "lineCount": 4,
+      "fullHeight": 210,
+      "saved": null
+    }
+  }
+]

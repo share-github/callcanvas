@@ -95,5 +95,56 @@
       "windows": [],
       "connections": []
     }
+  },
+  {
+    "label": "差分の表示 after（削除行を隠す）を引き継ぐ。既定の before/after は足さない",
+    "input": {
+      "oldJson": {
+        "diffDisplay": "after",
+        "windows": []
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1"
+          }
+        ],
+        "connections": []
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1"
+        }
+      ],
+      "connections": [],
+      "diffDisplay": "after"
+    }
+  },
+  {
+    "label": "after 以外の diffDisplay は引き継がない",
+    "input": {
+      "oldJson": {
+        "diffDisplay": "both",
+        "windows": []
+      },
+      "newData": {
+        "windows": [
+          {
+            "id": "w1"
+          }
+        ],
+        "connections": []
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "w1"
+        }
+      ],
+      "connections": []
+    }
   }
 ]

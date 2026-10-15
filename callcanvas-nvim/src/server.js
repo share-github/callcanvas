@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
+const { canvasBaseDir } = require('./comments');
 
 const CONTENT_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -427,6 +428,10 @@ class ViewerServer {
             this.servePage(res, decodeURIComponent(route.slice(3)), false);
             return;
         }
+        if (route.startsWith('/evidence/')) {
+            this.serveEvidenceReport(res, decodeURIComponent(route.slice('/evidence/'.length)));
+            return;
+        }
 
         switch (route) {
             case '/canvases':
@@ -580,6 +585,34 @@ class ViewerServer {
                 `cc_token=${this.token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict`;
         }
         return headers;
+    }
+
+    /**
+     * `/evidence/<canvasId>`: the e2e evidence report of a canvas (`evidence.report` in its JSON, written by
+     * `callcanvas evidence`; relative to the canvas' base dir). The viewer's e2e menu opens it in a new tab — the
+     * report is a file in the project, which a browser outside the container could not open otherwise.
+     */
+    serveEvidenceReport(res, canvasId) {
+        const entry = this.canvases.get(canvasId);
+        let report = null;
+        if (entry && entry.jsonPath) {
+            try {
+                const data = JSON.parse(fs.readFileSync(entry.jsonPath, 'utf8'));
+                if (data.evidence && typeof data.evidence.report === 'string') {
+                    report = path.resolve(canvasBaseDir(entry.jsonPath), data.evidence.report);
+                }
+            } catch { /* no / broken JSON: not found below */ }
+        }
+        if (!report || !fs.existsSync(report)) {
+            res.writeHead(404, this.pageHeaders({}, false)).end(
+                '<!doctype html><meta charset="utf-8"><title>CallCanvas</title>'
+                + '<body style="font:14px/1.7 sans-serif;padding:2rem">'
+                + '<h1>No evidence report</h1><p>This canvas has no e2e evidence report '
+                + '(<code>callcanvas evidence-report</code> then <code>callcanvas evidence --evidence &lt;dir&gt;</code>).</p>');
+            return;
+        }
+        res.writeHead(200, this.pageHeaders({ 'Content-Security-Policy': SERVER_CSP }, false));
+        fs.createReadStream(report).pipe(res);
     }
 
     /** `/k/<key>`: authorises itself, sets the cookie, then redirects to `/`. */

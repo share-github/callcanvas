@@ -580,6 +580,24 @@ else
     bad "index skill command '$INDEX_CMD build-index': $INDEX_OUT"
 fi
 
+EVIDENCE_SKILL="$WORK/skills/callcanvas-evidence/SKILL.md"
+if [[ -f "$EVIDENCE_SKILL" ]] && grep -q '^name: callcanvas-evidence$' "$EVIDENCE_SKILL" && ! grep -q '{{' "$EVIDENCE_SKILL" \
+    && grep -q "changeset <hash>|workbench$OPEN_HOST_ARGS\$" "$EVIDENCE_SKILL"; then
+    ok "callcanvas-evidence skill written, HOST_ARGS from the config"
+else
+    bad "evidence skill file: $(head -5 "$EVIDENCE_SKILL" 2>/dev/null)"
+fi
+# its evidence-report command makes the report from the shell, as written
+EVIDENCE_CMD="$(sed -n 's/^CALLCANVAS = //p' "$EVIDENCE_SKILL" 2>/dev/null)"
+mkdir -p "$WORK/evidence/order"
+printf '{"title":"order","file":"t.spec.ts","line":1,"status":"passed","error":null,"steps":[]}' > "$WORK/evidence/order/meta.json"
+EVIDENCE_OUT="$(eval "$EVIDENCE_CMD evidence-report --evidence '$WORK/evidence'" 2>&1 | tail -1)"
+if [[ "$EVIDENCE_OUT" == report*"scenarios 1, failed 0"* && -f "$WORK/evidence/report.html" ]]; then
+    ok "the evidence skill's evidence-report command writes the report ($EVIDENCE_OUT)"
+else
+    bad "evidence skill command '$EVIDENCE_CMD evidence-report': $EVIDENCE_OUT"
+fi
+
 step ":CallCanvasInstall puts in the hooks and the skills at once (! takes both out)"
 # CLAUDE_CONFIG_DIR points the hooks (settings.json) and the skills at a scratch directory
 CLAUDE_DIR="$WORK/claude-config"
@@ -588,14 +606,16 @@ nvim --server "$SOCK" --remote-expr "execute('lua vim.env.CLAUDE_CONFIG_DIR = \"
 nvim --server "$SOCK" --remote-expr "execute('CallCanvasInstall')" >/dev/null 2>&1
 if grep -q 'cli.js\\" notify' "$CLAUDE_DIR/settings.json" 2>/dev/null && grep -q 'cli.js\\" index-hook' "$CLAUDE_DIR/settings.json" 2>/dev/null \
     && [[ -f "$CLAUDE_DIR/skills/callcanvas-comment/SKILL.md" && -f "$CLAUDE_DIR/skills/callcanvas-highlight/SKILL.md" \
-        && -f "$CLAUDE_DIR/skills/callcanvas-index/SKILL.md" && -f "$CLAUDE_DIR/skills/callcanvas-open/SKILL.md" ]]; then
-    ok "hooks (notify, index-hook) and skills (comment, highlight, index, open) installed"
+        && -f "$CLAUDE_DIR/skills/callcanvas-index/SKILL.md" && -f "$CLAUDE_DIR/skills/callcanvas-open/SKILL.md" \
+        && -f "$CLAUDE_DIR/skills/callcanvas-evidence/SKILL.md" ]]; then
+    ok "hooks (notify, index-hook) and skills (comment, evidence, highlight, index, open) installed"
 else
     bad "after :CallCanvasInstall: $(cat "$CLAUDE_DIR/settings.json" 2>/dev/null) / $(ls "$CLAUDE_DIR/skills" 2>/dev/null)"
 fi
 nvim --server "$SOCK" --remote-expr "execute('CallCanvasInstall!')" >/dev/null 2>&1
 if ! grep -q 'cli.js' "$CLAUDE_DIR/settings.json" 2>/dev/null && [[ ! -e "$CLAUDE_DIR/skills/callcanvas-comment" && ! -e "$CLAUDE_DIR/skills/callcanvas-highlight" \
-    && ! -e "$CLAUDE_DIR/skills/callcanvas-index" && ! -e "$CLAUDE_DIR/skills/callcanvas-open" ]]; then
+    && ! -e "$CLAUDE_DIR/skills/callcanvas-index" && ! -e "$CLAUDE_DIR/skills/callcanvas-open" \
+    && ! -e "$CLAUDE_DIR/skills/callcanvas-evidence" ]]; then
     ok ":CallCanvasInstall! removes the hooks and the skills"
 else
     bad "after :CallCanvasInstall!: $(cat "$CLAUDE_DIR/settings.json" 2>/dev/null) / $(ls "$CLAUDE_DIR/skills" 2>/dev/null)"

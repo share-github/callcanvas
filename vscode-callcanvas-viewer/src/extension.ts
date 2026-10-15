@@ -117,6 +117,12 @@ export function activate(context: vscode.ExtensionContext) {
                     case 'openFile':
                         await openFileAtLine(message.filePath, message.line);
                         break;
+                    case 'openEvidenceReport':
+                        // e2e evidence report (evidence.report, relative to the canvas' base dir) in the browser
+                        if (panelJsonPath) {
+                            await openEvidenceReport(panelJsonPath.fsPath);
+                        }
+                        break;
                     case 'openJsonFile':
                         if (panelJsonPath) {
                             const doc = await vscode.workspace.openTextDocument(panelJsonPath);
@@ -499,6 +505,28 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(disposableOpenChangeSet);
     context.subscriptions.push(disposableRefreshLive);
     context.subscriptions.push(disposableOpenCollection);
+}
+
+/**
+ * Open the e2e evidence report of a canvas (`evidence.report`, written by `callcanvas evidence`) in the browser.
+ * The path is relative to the canvas' base dir: the module above build/call-hierarchy-output, else the JSON's dir.
+ */
+async function openEvidenceReport(jsonFsPath: string): Promise<void> {
+    let report: string | null = null;
+    try {
+        const data = JSON.parse(fs.readFileSync(jsonFsPath, 'utf8'));
+        if (data && data.evidence && typeof data.evidence.report === 'string') {
+            const dir = path.dirname(jsonFsPath);
+            const out = path.join('build', 'call-hierarchy-output');
+            const base = dir.endsWith(path.sep + out) ? dir.slice(0, -(out.length + 1)) : dir;
+            report = path.resolve(base, data.evidence.report);
+        }
+    } catch { /* unreadable: reported below */ }
+    if (!report || !fs.existsSync(report)) {
+        vscode.window.showWarningMessage('このキャンバスには e2e のエビデンスレポートがありません');
+        return;
+    }
+    await vscode.env.openExternal(vscode.Uri.file(report));
 }
 
 async function loadCoverageReportForPanel(panel: vscode.WebviewPanel): Promise<void> {

@@ -29,6 +29,7 @@ const {
     CallCanvasHost, detectProjectRoot, sessionFile, sessionDir, claudeUserSettingsPath
 } = require('./host');
 const { listCanvases, describeCanvas, resolveCanvasArg, applyComments, applyHighlights } = require('./comments');
+const { applyEvidence, buildEvidenceReport } = require('./evidence');
 
 function parseArgs(argv) {
     const options = { _: [], set: {}, arg: [] };
@@ -69,6 +70,9 @@ function parseArgs(argv) {
             case 'batch': options.batch = next(); break;
             case 'name': options.name = next(); break;
             case 'remove': options.remove = true; break;
+            case 'coverage': options.coverage = next(); break;
+            case 'evidence': options.evidence = next(); break;
+            case 'out': options.out = next(); break;
             case 'settings': options.settings = next(); break;
             case 'set': {
                 const pair = next() || '';
@@ -141,6 +145,17 @@ Usage:
                        Highlights the lines in the canvas JSON (windows[].highlightLines, like the
                        viewer's line highlight); same addressing as comment. Removed lines of a diff
                        cannot be highlighted; added lines show the diff color while the diff is shown.
+  callcanvas evidence --coverage <jacoco.xml> [--evidence <dir>] [--canvas <name|path>] [--root <dir>] [--json]
+  callcanvas evidence --remove [--canvas <name|path>]
+  callcanvas evidence-report --evidence <dir> [--out <file>] [--json]
+                       The e2e's screenshots (<dir>/<scenario>/{NN.png,meta.json}) as one HTML report
+                       (default <dir>/report.html; images inlined). Exit 1 when a scenario failed.
+                       A canvas with the evidence opens it from its e2e menu.
+                       Writes the e2e run's JaCoCo line coverage into the canvas JSON (default: the
+                       newest canvas); the viewer hatches the lines the e2e ran. Run it right after the
+                       e2e: a file whose shown lines differ from the file now is marked stale (not
+                       hatched). --evidence = the e2e's scenario results (<scenario>/meta.json): a failed
+                       scenario removes the evidence and exits 1.
 
 Options:
   --root <dir>         project root (default: git root / build file above --file)
@@ -875,6 +890,65 @@ async function cmdHighlight(options) {
     }
 }
 
+async function cmdEvidence(options) {
+    const projectRoot = options.root ? path.resolve(options.root) : detectProjectRoot(process.cwd());
+    const canvases = await projectCanvases(projectRoot);
+    const target = resolveCanvasArg(options.canvas, canvases);
+    const result = applyEvidence(target, { coverage: options.coverage, evidenceDir: options.evidence, remove: options.remove === true });
+    if (options.json) {
+        process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    } else {
+        process.stdout.write(`canvas ${result.path}\n`);
+        if (options.remove) {
+            process.stdout.write(result.removed ? '  evidence removed\n' : '  no evidence\n');
+        }
+        if (result.scenarios) {
+            const sc = result.scenarios;
+            process.stdout.write(`  scenarios ${sc.total} (passed ${sc.passed}${sc.skipped ? `, skipped ${sc.skipped}` : ''})\n`);
+        }
+        const check = result.check;
+        if (check && check.outside.length) {
+            process.stdout.write(`  CHECK  ${check.outside.length} of ${check.sessions.length} JaCoCo run(s) in the report did not run during the e2e`
+                + ` (${check.outside.map(sn => `${sn.id} ${new Date(sn.start).toISOString()}–${new Date(sn.dump).toISOString()}`).join(', ')}):`
+                + ' unit / integration test coverage may be merged in, which marks lines the e2e never ran as run.'
+                + ' Written anyway — ask the user whether this is the e2e run\'s report.\n');
+        } else if (check && !check.checked) {
+            process.stdout.write(`  CHECK  ${check.note} — ask the user when unsure.\n`);
+        }
+        for (const f of result.files) {
+            process.stdout.write(f.stale
+                ? `  STALE  ${f.file} — ${f.reason} (not hatched)\n`
+                : `  ok     ${f.file}  run ${f.run} / not run ${f.notRun} lines\n`);
+        }
+        if (!result.ok) {
+            process.stdout.write(`  FAILED ${result.error}${result.removed ? ' (evidence removed)' : ''}\n`);
+        } else if (!options.remove) {
+            process.stdout.write(`  ${result.files.length ? '' : 'no file of the canvas is in the coverage report; '}(reload the browser tab to see it)\n`);
+        }
+    }
+    if (!result.ok || result.files.some(f => f.stale)) {
+        process.exitCode = 1;
+    }
+}
+
+function cmdEvidenceReport(options) {
+    if (!options.evidence) {
+        throw new Error('--evidence <dir> is required');
+    }
+    const result = buildEvidenceReport(options.evidence, options.out);
+    if (options.json) {
+        process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    } else {
+        process.stdout.write(`report ${result.path}  (scenarios ${result.scenarios}, failed ${result.failed}, screenshots ${result.captures})\n`);
+        if (result.failed) {
+            process.stdout.write(`  FAILED ${result.failed} scenario(s): fix and run the e2e again before the review\n`);
+        }
+    }
+    if (result.failed) {
+        process.exitCode = 1;
+    }
+}
+
 async function cmdStop(options) {
     const projectRoot = options.root
         ? path.resolve(options.root)
@@ -931,6 +1005,8 @@ async function main() {
         case 'canvases': await cmdCanvases(options); return;
         case 'comment': await cmdComment(options); return;
         case 'highlight': await cmdHighlight(options); return;
+        case 'evidence': await cmdEvidence(options); return;
+        case 'evidence-report': cmdEvidenceReport(options); return;
         case 'collection': await cmdCollection(options); return;
         default:
             process.stderr.write(`unknown command: ${command}\n\n${USAGE}`);

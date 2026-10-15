@@ -38,10 +38,19 @@ function calcWindowHeight(lineCount, applyMaxLimit) {
     return Math.max(min, raw);
 }
 
-function getLineCount(windowData) {
-    return Array.isArray(windowData.code)
-        ? windowData.code.length
-        : (windowData.code || '').split(String.fromCharCode(10)).length;
+/**
+ * Rows the window shows. In the "after" diff display the diff's removed rows are hidden and not counted.
+ * `diffDisplay` defaults to the canvas's (currentData.diffDisplay), like calcFullHeightWindowHeight.
+ */
+function getLineCount(windowData, diffDisplay) {
+    const mode = diffDisplay !== undefined ? diffDisplay
+        : (typeof currentData !== 'undefined' && currentData ? currentData.diffDisplay : undefined);
+    if (!Array.isArray(windowData.code)) {
+        return (windowData.code || '').split(String.fromCharCode(10)).length;
+    }
+    return normalizeDiffDisplay(mode) === 'after'
+        ? windowData.code.filter(l => l.diffType !== 'removed').length
+        : windowData.code.length;
 }
 
 function getCommentHeightInLines(windowData) {
@@ -60,11 +69,13 @@ function getCommentHeightInLines(windowData) {
  * Pixel height of the comment bubbles shown (matches .line-comment-bubble CSS): all of them, or in the
  * "focus" comment display only one at a time — the tallest, so any focused row's comment fits.
  */
-function getCommentHeightPx(windowData, commentDisplay) {
+function getCommentHeightPx(windowData, commentDisplay, diffDisplay) {
     if (!Array.isArray(windowData.code)) return 0;
     const focusOnly = normalizeCommentDisplay(commentDisplay) === 'focus';
+    const afterOnly = normalizeDiffDisplay(diffDisplay) === 'after';
     let total = 0;
     for (const line of windowData.code) {
+        if (afterOnly && line.diffType === 'removed') continue; // hidden with its row
         if (line.comment && typeof line.comment === 'string') {
             const newlines = (line.comment.match(new RegExp(String.fromCharCode(10), 'g')) || []).length;
             const textLines = 1 + newlines;
@@ -83,11 +94,13 @@ function getEffectiveLineCountForFullHeight(windowData) {
  * Full-height window size using code lines (20px) + comment bubbles (actual px). Avoids excess bottom margin.
  * `commentDisplay` defaults to the canvas's (currentData.commentDisplay): the layout code calls this with the window only.
  */
-function calcFullHeightWindowHeight(windowData, commentDisplay) {
+function calcFullHeightWindowHeight(windowData, commentDisplay, diffDisplay) {
     const mode = commentDisplay !== undefined ? commentDisplay
         : (typeof currentData !== 'undefined' && currentData ? currentData.commentDisplay : undefined);
-    const codeLines = getLineCount(windowData);
-    const commentPx = getCommentHeightPx(windowData, mode);
+    const diffMode = diffDisplay !== undefined ? diffDisplay
+        : (typeof currentData !== 'undefined' && currentData ? currentData.diffDisplay : undefined);
+    const codeLines = getLineCount(windowData, diffMode);
+    const commentPx = getCommentHeightPx(windowData, mode, diffMode);
     const raw = TITLE_BAR_HEIGHT + CONTENT_PADDING + (codeLines * LINE_HEIGHT) + commentPx + BOTTOM_BUFFER;
     return Math.max(SETTINGS.minWindowHeight, raw);
 }
@@ -1021,9 +1034,17 @@ function buildSaveData() {
     if (hasCanvasFilters(currentData.filters)) {
         payload.filters = normalizeCanvasFilters(currentData.filters);
     }
+    // e2e evidence (callcanvas evidence): kept as written
+    if (currentData.evidence && typeof currentData.evidence === 'object') {
+        payload.evidence = currentData.evidence;
+    }
     // Comment display mode: only the non-default "focus" is written
     if (normalizeCommentDisplay(currentData.commentDisplay) === 'focus') {
         payload.commentDisplay = 'focus';
+    }
+    // Diff display: only the non-default "after" is written
+    if (normalizeDiffDisplay(currentData.diffDisplay) === 'after') {
+        payload.diffDisplay = 'after';
     }
     const meta = currentData.metadata;
     if (meta && typeof meta === 'object' && !Array.isArray(meta) && Object.keys(meta).length > 0) {
@@ -1352,6 +1373,7 @@ function initializeConnectionMode() {
         { label: '🔍 ハイライト展開', title: 'ハイライトのあるウィンドウのみを展開', onClick: () => expandHighlightedOnly() },
         { label: '↕ 全行表示', title: '全てのウィンドウをコード全行分の高さに切り替え', onClick: () => toggleAllFullHeight() },
         { id: 'comment-display-menu-item', label: commentDisplayMenuLabel('always'), title: '行コメントを常に表示するか、フォーカスした行のものだけ表示するかを切り替え', onClick: () => toggleCommentDisplay() },
+        { id: 'diff-display-menu-item', label: diffDisplayMenuLabel('both'), title: '差分を before/after（削除行も並べる）で見るか、after（変更後のコード。追加行は緑のまま）だけで見るかを切り替え', onClick: () => toggleDiffDisplay() },
         { separator: true },
         { label: '🎯 ハイライト経路のみ', title: 'ハイライト行を持つウィンドウへの経路のみ表示', onClick: () => applyFocusFilter() },
         { label: '💬 コメント経路のみ', title: '行コメントを持つウィンドウへの経路のみ表示', onClick: () => applyCommentPathFilter() },
@@ -1418,12 +1440,18 @@ function initializeConnectionMode() {
     ]);
     editMenu.classList.add('rightmost-menu');
 
+    // e2e evidence: shown only when the canvas has it, items rebuilt by updateEvidenceMenu
+    const evidenceMenu = createDropdownMenu('e2e', []);
+    evidenceMenu.id = 'evidence-menu';
+    evidenceMenu.style.display = 'none';
+
     // Canvas filter: items are rebuilt by updateCanvasFilterMenu (filters in effect and their counts)
     const filterMenu = createDropdownMenu('フィルタ', []);
     filterMenu.id = 'canvas-filter-menu';
 
     toolbar.appendChild(displayMenu);
     toolbar.appendChild(filterMenu);
+    toolbar.appendChild(evidenceMenu);
     if (!IS_EXPORT_MODE) {
         toolbar.appendChild(analyzeMenu);
         toolbar.appendChild(layoutMenu);
@@ -1433,6 +1461,8 @@ function initializeConnectionMode() {
     toolbar.appendChild(selectionHint);
     document.body.insertBefore(toolbar, document.body.firstChild);
     updateCanvasFilterMenu();
+    updateEvidenceMenu();
+    applyDiffDisplayMode(); // the label of the 表示 menu item (the toolbar may be built after the data)
 
     // Breadcrumb bar（選択ウィンドウのパスを上部に表示）
     const breadcrumbBarEl = document.createElement('div');
@@ -1640,6 +1670,8 @@ function renderVisualization(data) {
     canvasFilterInputs = null;
     refreshCanvasFilter();
     applyCommentDisplayMode();
+    applyDiffDisplayMode();
+    updateEvidenceMenu();
 
     // Render windows via DocumentFragment (single DOM insertion). Their code waits for the layout:
     // before relayoutWindows the positions are not final, and most windows would count as in view.
@@ -1659,6 +1691,7 @@ function renderVisualization(data) {
 
     // Restore diff overlay from saved diffState
     restoreDiffStates();
+    updateEvidenceMenu(); // the changed lines it counts come from the diff
 
     // Change Set Canvas: the diff overlay grew the windows after the layout — restack the groups
     if (hasCanvasGroups(currentData)) {
@@ -2239,6 +2272,51 @@ function normalizeCommentDisplay(value) {
 /** Menu label: the mode the item switches to. */
 function commentDisplayMenuLabel(mode) {
     return normalizeCommentDisplay(mode) === 'focus' ? '💬 コメントを常に表示' : '💬 コメントをフォーカス行のみ表示';
+}
+
+// ========== Diff display ==========
+// `data.diffDisplay`: "both" (default, not saved) = before/after (removed rows inline) | "after" = the new code only:
+// the removed rows (and the old line numbers) are hidden, the added rows stay green.
+
+/** "after" or "both" (anything else). */
+function normalizeDiffDisplay(value) {
+    return value === 'after' ? 'after' : 'both';
+}
+
+/** Menu label: the mode the item switches to. */
+function diffDisplayMenuLabel(mode) {
+    return normalizeDiffDisplay(mode) === 'after'
+        ? '± 差分を before/after で表示（削除行も出す）'
+        : '📄 差分を after だけで表示（削除行を隠す）';
+}
+
+function applyDiffDisplayMode() {
+    const mode = normalizeDiffDisplay(currentData && currentData.diffDisplay);
+    document.body.classList.toggle('diff-display-after', mode === 'after');
+    const item = document.getElementById('diff-display-menu-item');
+    if (item) item.textContent = diffDisplayMenuLabel(mode);
+}
+
+function toggleDiffDisplay() {
+    if (!currentData) return;
+    if (normalizeDiffDisplay(currentData.diffDisplay) === 'after') {
+        delete currentData.diffDisplay;
+    } else {
+        currentData.diffDisplay = 'after';
+    }
+    applyDiffDisplayMode();
+    // The windows' heights follow the rows shown (the removed rows come and go)
+    currentData.windows.forEach(w => {
+        if (!w.position) return;
+        const h = w.fullHeight === true ? calcFullHeightWindowHeight(w) : calcWindowHeight(getLineCount(w), true);
+        w.position.height = h;
+        const el = document.getElementById(w.id);
+        if (el) el.style.height = h + 'px';
+    });
+    relayoutWindows();
+    showToast(normalizeDiffDisplay(currentData.diffDisplay) === 'after'
+        ? '差分を after だけで表示します（削除行を隠す）' : '差分を before/after で表示します', 'info');
+    saveData();
 }
 
 let commentFocusRowKey = null;  // { windowId, line, diffType } of the row whose comment is shown in "focus" mode
@@ -4890,6 +4968,188 @@ function clearCoverageOverlay() {
     showToast('カバレッジ表示をクリアしました', 'info');
 }
 
+// ========== e2e evidence ==========
+// `data.evidence` (written by `callcanvas evidence` after an e2e run, saved with the canvas): the JaCoCo line
+// coverage of the run per file, keyed by the windows' filePath. Lines run by the (passing) e2e are hatched so
+// the reviewer reads the rest — handling no e2e reached. `files[path] = {lines: {"<n>": [mi, ci, mb, cb]}}`,
+// or `{stale: true, reason}` when the shown code is not the code the e2e ran on (then nothing is drawn).
+// Run = every instruction and branch of the line ran ("proven"); some ran ("partial": an untaken branch, a
+// lambda that never ran); none ran ("missed"). Lines without coverage data (declarations, annotations) get no mark.
+
+/** Evidence class of one line from its [mi, ci, mb, cb]: "proven" | "partial" | "missed" | null (no data) */
+function classifyEvidenceLine(cov) {
+    if (!Array.isArray(cov) || cov.length < 4) return null;
+    const [mi, ci, mb] = cov;
+    if (ci > 0) return (mi > 0 || mb > 0) ? 'partial' : 'proven';
+    return mi > 0 ? 'missed' : null;
+}
+
+/** The evidence entry of a file path: exact key, else the longest key that is a path suffix of it (or the reverse) */
+function findEvidenceFile(evidence, filePath) {
+    if (!evidence || !evidence.files || typeof evidence.files !== 'object' || !filePath) return null;
+    const norm = p => String(p).replace(/\\/g, '/').replace(/^\.\//, '');
+    const fp = norm(filePath);
+    let best = null;
+    let bestLen = -1;
+    for (const key of Object.keys(evidence.files)) {
+        const k = norm(key);
+        if ((fp === k || fp.endsWith('/' + k) || k.endsWith('/' + fp)) && k.length > bestLen) {
+            best = evidence.files[key];
+            bestLen = k.length;
+        }
+    }
+    return best;
+}
+
+/** Line coverage to draw on a window ({"<n>": [mi, ci, mb, cb]}), or null: no evidence, stale, or deleted (base) content */
+function evidenceLinesForWindow(evidence, windowData) {
+    if (!evidence || !windowData || (windowData.change && windowData.change.source === 'base')) return null;
+    const file = findEvidenceFile(evidence, windowData.filePath);
+    if (!file || file.stale || !file.lines || typeof file.lines !== 'object') return null;
+    return file.lines;
+}
+
+/**
+ * What the evidence says about the changed lines of the canvas (the added lines of the windows' diff hunks that
+ * the windows show; a line shown by several windows counts once): proven / partial / missed / none (no coverage
+ * data: declarations) / stale (the file's evidence is for other code) / outside (no coverage for the file:
+ * templates, scripts, tests). `staleFiles` = [{file, reason}].
+ */
+function summarizeEvidence(evidence, windows) {
+    const out = { proven: 0, partial: 0, missed: 0, none: 0, stale: 0, outside: 0, staleFiles: [] };
+    if (!evidence || !Array.isArray(windows)) return out;
+    const seen = new Set();
+    const staleSeen = new Set();
+    for (const w of windows) {
+        if (!w || (w.change && w.change.source === 'base')) continue;
+        const hunks = w._diffHunks || (w.diffState && w.diffState.hunks);
+        if (!Array.isArray(hunks) || !hunks.length) continue;
+        const shown = new Set((Array.isArray(w.code) ? w.code : []).filter(l => l.diffType !== 'removed').map(l => l.line));
+        const file = findEvidenceFile(evidence, w.filePath);
+        if (file && file.stale && !staleSeen.has(w.filePath)) {
+            staleSeen.add(w.filePath);
+            out.staleFiles.push({ file: w.filePath, reason: file.reason || '' });
+        }
+        for (const h of hunks) {
+            for (let n = h.newStart; n < h.newStart + Math.max(h.newCount || 0, 0); n++) {
+                const key = w.filePath + ':' + n;
+                if (!shown.has(n) || seen.has(key)) continue;
+                seen.add(key);
+                if (!file) out.outside++;
+                else if (file.stale) out.stale++;
+                else out[classifyEvidenceLine(file.lines && file.lines[String(n)]) || 'none']++;
+            }
+        }
+    }
+    return out;
+}
+
+/**
+ * JaCoCo runs in the report that did not run during the e2e (`evidence.sessions[].duringE2e === false`, checked by
+ * `callcanvas evidence`): unit / integration test coverage merged in would mark lines the e2e never ran as run.
+ * Not an error — shown for a person to check.
+ */
+function evidenceSessionsOutsideE2e(evidence) {
+    const sessions = evidence && Array.isArray(evidence.sessions) ? evidence.sessions : [];
+    return sessions.filter(sn => sn && sn.duringE2e === false);
+}
+
+let evidenceHidden = false; // the hatching is turned off on this page (not saved)
+// Which lines lose the diff green (not saved): "unreached" (default) = all but the lines the e2e did not (fully)
+// reach — declarations, comments and Javadoc too, only the unreached lines keep it; "reached" = the lines the e2e ran
+let evidenceMode = 'unreached';
+
+/** Toolbar "e2e" menu: shown when the canvas has evidence; what it covers, the legend, and the hatching toggle */
+function updateEvidenceMenu() {
+    const dropdown = document.getElementById('evidence-menu');
+    if (!dropdown) return;
+    const evidence = currentData && currentData.evidence;
+    dropdown.style.display = evidence ? '' : 'none';
+    document.body.classList.toggle('evidence-off', !evidence || evidenceHidden);
+    document.body.classList.toggle('evidence-mode-unreached', evidenceMode === 'unreached');
+    if (!evidence) return;
+    const button = dropdown.querySelector('.toolbar-dropdown-button');
+    const inner = dropdown.querySelector('.toolbar-dropdown-menu-inner');
+    const sum = summarizeEvidence(evidence, currentData.windows);
+    const unrun = sum.partial + sum.missed;
+    const outside = evidenceSessionsOutsideE2e(evidence);
+    button.textContent = `${outside.length ? '⚠ ' : ''}e2e（未実行 ${unrun}${sum.stale ? `・古い ${sum.staleFiles.length} ファイル` : ''}）`;
+    button.classList.toggle('active', !evidenceHidden);
+    button.title = 'e2e で実行された行を編みかけで表示（変更行の内訳はメニュー）';
+
+    inner.innerHTML = '';
+    const addItem = (label, title, onClick) => {
+        const item = document.createElement('button');
+        item.className = 'toolbar-dropdown-item';
+        item.textContent = label;
+        item.title = title || '';
+        if (onClick) {
+            item.addEventListener('click', function() {
+                onClick();
+                dropdown.classList.add('closed');
+            });
+        } else {
+            item.disabled = true;
+        }
+        inner.appendChild(item);
+    };
+    const addSeparator = () => {
+        const sep = document.createElement('div');
+        sep.className = 'toolbar-dropdown-separator';
+        inner.appendChild(sep);
+    };
+    addItem('e2e の結果で差分の緑を絞り込む（届かなかった行に印）',
+        '下の「緑を消す行」のコードの差分の緑を消し（行番号と +/- は緑のまま）、一部だけ実行・未実行の行は行番号に黄・赤の印を付ける（クリックで切り替え）', () => {
+        evidenceHidden = !evidenceHidden;
+        updateEvidenceMenu();
+    });
+    // The state as a large ON / OFF switch (a ☑ / ☐ in front of the label was too small to read)
+    const addSwitch = (on, text) => {
+        const item = inner.lastElementChild;
+        item.classList.add('evidence-toggle');
+        const sw = document.createElement('span');
+        sw.className = 'evidence-switch' + (on ? ' on' : '');
+        sw.textContent = text;
+        item.prepend(sw);
+    };
+    addSwitch(!evidenceHidden, evidenceHidden ? 'OFF' : 'ON');
+    addSeparator();
+    addItem('緑を消す行', '');
+    const modes = [
+        ['unreached', '届かなかった行以外すべて', 'e2e が届かなかった行（未実行・一部のみ実行）だけ緑で残し、宣言・コメント・Javadoc も緑を消す'],
+        ['reached', 'e2e で通った行', 'e2e で実行された行だけ緑を消す（宣言・コメントは緑のまま）'],
+    ];
+    modes.forEach(([mode, label, title]) => {
+        addItem(label, title, () => {
+            evidenceMode = mode;
+            updateEvidenceMenu();
+        });
+        addSwitch(evidenceMode === mode, evidenceMode === mode ? '選択中' : '');
+    });
+    addSeparator();
+    addItem('変更行の内訳', '');
+    addItem(`  実行済み ${sum.proven}`, 'e2e で行のすべての命令・分岐が実行された');
+    addItem(`  一部のみ実行（黄の印） ${sum.partial}`, '通らなかった分岐・命令がある（例: 条件は評価したが throw 側は未実行）');
+    addItem(`  未実行（赤の印） ${sum.missed}`, 'e2e で一度も実行されなかった');
+    if (outside.length) {
+        addItem(`⚠ e2e 以外の計測を含むかもしれない（${outside.length} 件）`,
+            'カバレッジレポートに e2e の実行中ではない JVM の計測が入っている（例: ユニットテストとの合算）。e2e が通っていない行も実行済みに見えるので、'
+            + 'e2e だけのレポートか確認する: ' + outside.map(sn => `${sn.id} ${sn.start}〜${sn.dump}`).join(', '));
+    }
+    addItem(`  　 判定不能 ${sum.none}`, 'カバレッジの行データが無い（宣言・アノテーション・フィールド等）');
+    if (sum.outside) addItem(`  　 対象外 ${sum.outside}`, 'カバレッジの無いファイル（テンプレート・スクリプト・テスト等）');
+    if (sum.stale) addItem(`  ⚠ 古いエビデンス ${sum.stale}`, '表示中のコードと e2e を流したコードが違う（編みかけしない）');
+    sum.staleFiles.forEach(f => addItem(`    ⚠ ${f.file.split('/').pop()}`, `${f.file}: ${f.reason}`));
+    addSeparator();
+    const sc = evidence.scenarios;
+    if (evidence.report && !IS_EXPORT_MODE) {
+        addItem('📸 エビデンスレポートを開く', `e2e の画面キャプチャ（${evidence.report}）を新しいタブで開く`,
+            () => vscode.postMessage({ command: 'openEvidenceReport' }));
+    }
+    if (sc) addItem(`シナリオ ${sc.total}（PASS ${sc.passed}${sc.skipped ? `・SKIP ${sc.skipped}` : ''}）`, evidence.report || '');
+    if (evidence.coverageAt) addItem(`e2e 実行 ${new Date(evidence.coverageAt).toLocaleString('ja-JP')}`, evidence.coverage || '');
+}
+
 /** Returns the current viewport rectangle in canvas coordinates (with buffer). */
 function getCanvasViewport(buffer = VIEWPORT_BUFFER_PX) {
     return {
@@ -5052,6 +5312,7 @@ function _rerenderCodeAreaCore(codeArea, windowData, highlightedLines) {
         : {};
 
     const coverageLineMap = currentCoverage ? findCoverageForWindow(windowData) : null;
+    const evidenceLines = evidenceLinesForWindow(currentData?.evidence, windowData);
     const refsByLine = currentData?.symbols ? groupRefsByLine(windowData.refs) : null;
 
     codeArea.innerHTML = windowData.code.map((line, index) => {
@@ -5060,6 +5321,14 @@ function _rerenderCodeAreaCore(codeArea, windowData, highlightedLines) {
         else if (line.diffType === 'removed') classes += ' diff-removed';
         else if (line.highlight) classes += ' highlighted';
         if (line.hasWarning) classes += ' warning';
+        let evidenceRowClass = '';
+        if (evidenceLines && line.diffType !== 'removed' && !line.nestedOmitCard) {
+            // every line of the file gets its class ("none" = no coverage data: declarations, comments);
+            // which ones recede is up to the CSS of the evidence mode (body.evidence-mode-unreached)
+            const ev = classifyEvidenceLine(evidenceLines[String(line.line)]);
+            classes += ' evidence-' + (ev || 'none');
+            if (ev === 'partial' || ev === 'missed') evidenceRowClass = ' evidence-row-' + ev;
+        }
         if (coverageLineMap && !line.diffType) {
             const cov = coverageLineMap[line.line];
             if (cov !== undefined) {
@@ -5090,7 +5359,9 @@ function _rerenderCodeAreaCore(codeArea, windowData, highlightedLines) {
         } else if (highlightedLines !== null && highlightedLines[index] !== undefined) {
             content = highlightedLines[index];
             if (!content || content.trim() === '') content = ' ';
-        } else if (!content.includes('<span')) {
+        } else {
+            // line.content is always source text (escaped here): a line containing "<span" — HTML / Thymeleaf
+            // templates — used to be taken as already highlighted and inserted as markup (an <h1> drew a heading)
             content = applySyntaxHighlighting(content, line.isComment);
         }
 
@@ -5129,7 +5400,7 @@ function _rerenderCodeAreaCore(codeArea, windowData, highlightedLines) {
         const omitAttr = line.nestedOmitCard && line.omitEndLine ? ` data-omit-end-line="${line.omitEndLine}"` : '';
         const nestedOmitRowClass = line.nestedOmitCard ? ' nested-omit-row' : '';
         return `
-            <div class="code-line-row${isDiffRemoved ? ' diff-removed-row' : ''}${nestedOmitRowClass}" tabindex="0" data-line-number="${line.line}" data-window-id="${windowData.id}"${isDiffRemoved ? ' data-diff-removed="true"' : ''}${diffTypeAttr}${omitAttr}>
+            <div class="code-line-row${isDiffRemoved ? ' diff-removed-row' : ''}${nestedOmitRowClass}${evidenceRowClass}" tabindex="0" data-line-number="${line.line}" data-window-id="${windowData.id}"${isDiffRemoved ? ' data-diff-removed="true"' : ''}${diffTypeAttr}${omitAttr}>
                 ${lineNumHtml}
                 <div class="${classes}">${content}</div>
                 <span class="code-line-call-gutter" aria-hidden="true"></span>
@@ -5304,7 +5575,7 @@ function applyDiffOverlayToWindow(win, hunks) {
             rerenderCodeAreaIfRendered(codeArea, win);
             const newHeight = win.fullHeight
                 ? calcFullHeightWindowHeight(win)
-                : calcWindowHeight(win.code.length, true);
+                : calcWindowHeight(getLineCount(win), true);
             win.position.height = newHeight;
             windowElement.style.height = newHeight + 'px';
         }
@@ -5376,7 +5647,7 @@ function clearDiffOverlay() {
                 rerenderCodeAreaIfRendered(codeArea, win);
                 const newHeight = win.fullHeight
                     ? calcFullHeightWindowHeight(win)
-                    : calcWindowHeight(win.code.length, true);
+                    : calcWindowHeight(getLineCount(win), true);
                 win.position.height = newHeight;
                 windowElement.style.height = newHeight + 'px';
             }

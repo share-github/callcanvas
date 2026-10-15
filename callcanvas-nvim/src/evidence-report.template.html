@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E2E エビデンス</title>
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #fff; --text: #1f2328; --muted: #656d76; --border: #d8dee4;
+  --pass: #1a7f37; --pass-bg: #dafbe1; --fail: #cf222e; --fail-bg: #ffebe9; --warn: #9a6700; --warn-bg: #fff8c5;
+  --accent: #0969da; --shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --surface: #161b22; --text: #e6edf3; --muted: #8d96a0; --border: #30363d;
+    --pass: #3fb950; --pass-bg: #12261e; --fail: #f85149; --fail-bg: #2d1214; --warn: #d29922; --warn-bg: #2b2111;
+    --accent: #4493f8; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 64px; }
+header h1 { margin: 0 0 4px; font-size: 22px; }
+.meta { color: var(--muted); font-size: 13px; }
+.meta code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.chip { padding: 4px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.chip b { font-weight: 600; }
+.chip.pass b { color: var(--pass); } .chip.fail b { color: var(--fail); }
+.banner { padding: 10px 14px; border-radius: 8px; margin: 8px 0; border: 1px solid; }
+.banner.fail { background: var(--fail-bg); border-color: var(--fail); color: var(--fail); font-weight: 600; }
+.banner.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.toc { margin: 16px 0 24px; padding: 0; list-style: none; display: grid; gap: 2px; }
+.toc a { color: var(--text); text-decoration: none; display: flex; gap: 8px; align-items: baseline; }
+.toc a:hover span.t { text-decoration: underline; }
+.toc .n { color: var(--muted); font-size: 12px; }
+.pill { display: inline-block; min-width: 44px; text-align: center; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; }
+.pill.passed { background: var(--pass-bg); color: var(--pass); }
+.pill.failed, .pill.timedOut, .pill.interrupted { background: var(--fail-bg); color: var(--fail); }
+.pill.skipped { background: var(--border); color: var(--muted); }
+section.scenario { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin: 16px 0; box-shadow: var(--shadow); }
+section.scenario.bad { border-color: var(--fail); }
+section.scenario h2 { margin: 0; font-size: 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+section.scenario .src { color: var(--muted); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; }
+pre.error { white-space: pre-wrap; word-break: break-word; background: var(--fail-bg); color: var(--fail); border-radius: 6px; padding: 10px; font-size: 12px; margin: 12px 0 0; max-height: 240px; overflow: auto; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.tile { all: unset; cursor: zoom-in; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.tile:hover, .tile:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; }
+.tile .thumb { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #fff; border-bottom: 1px solid var(--border); }
+.tile img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+.tile .no { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.tile .cap { padding: 8px 10px; font-size: 13px; }
+.tile.failshot .cap { color: var(--fail); font-weight: 600; }
+.empty { color: var(--warn); margin-top: 12px; }
+
+/* modal */
+.modal { position: fixed; inset: 0; background: rgba(1,4,9,.96); display: none; flex-direction: column; z-index: 10; color: #e6edf3; }
+.modal.open { display: flex; }
+.modal .bar { display: flex; gap: 12px; align-items: baseline; padding: 10px 16px; flex-wrap: wrap; background: #010409; border-bottom: 1px solid #30363d; margin-bottom: 16px; }
+.modal .bar .pos { font-variant-numeric: tabular-nums; color: #8d96a0; font-size: 13px; }
+.modal .bar .scn { font-size: 13px; color: #8d96a0; }
+.modal .bar .cap { font-size: 16px; font-weight: 600; flex: 1 1 100%; }
+.modal .bar .close { margin-left: auto; }
+.modal .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 56px 16px; overflow: auto; }
+.modal .stage img { max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; border-radius: 4px; cursor: zoom-in; box-shadow: 0 4px 24px rgba(0,0,0,.5); }
+.modal .stage.actual { align-items: flex-start; justify-content: flex-start; }
+.modal .stage.actual img { max-width: none; max-height: none; cursor: zoom-out; }
+.modal button.nav, .modal button.close { background: rgba(255,255,255,.1); color: #fff; border: 0; border-radius: 6px; font-size: 14px; padding: 6px 12px; cursor: pointer; }
+.modal button.nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px; padding: 14px 10px; }
+.modal button.nav.prev { left: 8px; } .modal button.nav.next { right: 8px; }
+.modal button:hover { background: rgba(255,255,255,.2); }
+.modal button:disabled { opacity: .3; cursor: default; }
+.modal .hint { color: #8d96a0; font-size: 12px; }
+@media (max-width: 640px) { .modal .stage { padding: 0 8px 64px; } .modal button.nav { top: auto; bottom: 12px; transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>E2E エビデンス</h1>
+    <div class="meta" id="meta"></div>
+  </header>
+  <div class="summary" id="summary"></div>
+  <div id="banners"></div>
+  <ul class="toc" id="toc"></ul>
+  <div id="scenarios"></div>
+</main>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="キャプチャ">
+  <div class="bar">
+    <span class="pos" id="m-pos"></span>
+    <span class="scn" id="m-scn"></span>
+    <span class="hint">← → で前後・クリックで等倍・Esc で閉じる</span>
+    <button class="close" id="m-close" type="button">閉じる</button>
+    <div class="cap" id="m-cap"></div>
+  </div>
+  <div class="stage" id="m-stage"><img id="m-img" alt=""></div>
+  <button class="nav prev" id="m-prev" type="button" aria-label="前のキャプチャ">‹</button>
+  <button class="nav next" id="m-next" type="button" aria-label="次のキャプチャ">›</button>
+</div>
+
+<script>
+const REPORT = /*__REPORT__*/null;
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, ...children) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+};
+const STATUS_LABEL = { passed: 'PASS', failed: 'FAIL', timedOut: 'TIMEOUT', interrupted: 'ABORT', skipped: 'SKIP' };
+
+// 全シナリオのキャプチャを 1 列に並べたもの（← → はシナリオをまたいで進む）
+const shots = [];
+REPORT.scenarios.forEach((s, si) => s.steps.forEach((st, i) => shots.push({ si, i, ...st })));
+
+function renderHeader() {
+  const when = new Date(REPORT.generatedAt).toLocaleString('ja-JP');
+  const meta = $('meta');
+  if (REPORT.commit) meta.append(el('code', { text: REPORT.commit }), ` ${REPORT.subject ?? ''}`, el('br'));
+  meta.append(`生成 ${when}`);
+
+  const n = REPORT.scenarios.length;
+  const failed = REPORT.scenarios.filter((s) => s.status !== 'passed');
+  const noShot = REPORT.scenarios.filter((s) => s.status === 'passed' && s.steps.length === 0);
+  const chip = (cls, label, value) => el('span', { class: 'chip ' + cls }, `${label} `, el('b', { text: String(value) }));
+  $('summary').append(
+    chip('', 'シナリオ', n),
+    chip('pass', 'PASS', n - failed.length),
+    chip('fail', 'FAIL', failed.length),
+    chip('', 'キャプチャ', shots.length),
+  );
+
+  const banners = $('banners');
+  if (failed.length) banners.append(el('div', { class: 'banner fail', text: `失敗したシナリオが ${failed.length} 件あります。このエビデンスではコードレビューに進まず、修正して回し直してください。` }));
+  if (REPORT.dirty) banners.append(el('div', { class: 'banner warn', text: '未コミットの変更がある状態で取得したエビデンスです。どのコードの結果か、コミットだけでは特定できません。' }));
+  if (noShot.length) banners.append(el('div', { class: 'banner warn', text: `キャプチャの無い PASS が ${noShot.length} 件あります。挙動を画面で確認できません。` }));
+  if (!n) banners.append(el('div', { class: 'banner warn', text: 'エビデンスがありません。' }));
+}
+
+function renderScenarios() {
+  REPORT.scenarios.forEach((s, si) => {
+    const id = 'scn-' + si;
+    const pill = el('span', { class: 'pill ' + s.status, text: STATUS_LABEL[s.status] ?? s.status });
+    $('toc').append(el('li', {}, el('a', { href: '#' + id }, pill.cloneNode(true), el('span', { class: 't', text: s.title }), el('span', { class: 'n', text: `${s.steps.length} 枚` }))));
+
+    const sec = el('section', { class: 'scenario' + (s.status !== 'passed' ? ' bad' : ''), id },
+      el('h2', {}, pill, el('span', { text: s.title })),
+      el('div', { class: 'src', text: `${s.file}:${s.line}` }));
+    if (s.error) sec.append(el('pre', { class: 'error', text: s.error }));
+    if (!s.steps.length) {
+      sec.append(el('div', { class: 'empty', text: 'キャプチャがありません。' }));
+    } else {
+      const tiles = el('div', { class: 'tiles' });
+      s.steps.forEach((st, i) => {
+        const idx = shots.findIndex((x) => x.si === si && x.i === i);
+        const failShot = s.status !== 'passed' && i === s.steps.length - 1 && st.caption === '失敗時の画面';
+        const tile = el('button', { class: 'tile' + (failShot ? ' failshot' : ''), type: 'button', title: st.caption },
+          el('div', { class: 'thumb' }, el('img', { src: st.src, alt: st.caption, loading: 'lazy' }), el('span', { class: 'no', text: String(i + 1) })),
+          el('div', { class: 'cap', text: st.caption }));
+        tile.addEventListener('click', () => openModal(idx));
+        tiles.append(tile);
+      });
+      sec.append(tiles);
+    }
+    $('scenarios').append(sec);
+  });
+}
+
+let current = -1;
+let lastFocus = null;
+function openModal(idx) {
+  lastFocus = document.activeElement;
+  $('modal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  show(idx);
+  $('m-close').focus();
+}
+function closeModal() {
+  $('modal').classList.remove('open');
+  document.body.style.overflow = '';
+  current = -1;
+  if (lastFocus) lastFocus.focus();
+}
+function show(idx) {
+  if (idx < 0 || idx >= shots.length) return;
+  current = idx;
+  const shot = shots[idx];
+  const s = REPORT.scenarios[shot.si];
+  $('m-img').src = shot.src;
+  $('m-img').alt = shot.caption;
+  $('m-pos').textContent = `${idx + 1} / ${shots.length}`;
+  $('m-scn').textContent = `${STATUS_LABEL[s.status] ?? s.status} · ${s.title} · ${shot.i + 1}/${s.steps.length}`;
+  $('m-cap').textContent = shot.caption;
+  $('m-stage').classList.remove('actual');
+  $('m-stage').scrollTo(0, 0);
+  $('m-prev').disabled = idx === 0;
+  $('m-next').disabled = idx === shots.length - 1;
+}
+
+$('m-prev').addEventListener('click', () => show(current - 1));
+$('m-next').addEventListener('click', () => show(current + 1));
+$('m-close').addEventListener('click', closeModal);
+$('m-img').addEventListener('click', (e) => { e.stopPropagation(); $('m-stage').classList.toggle('actual'); });
+$('m-stage').addEventListener('click', (e) => { if (e.target === $('m-stage')) closeModal(); });
+document.addEventListener('keydown', (e) => {
+  if (current < 0) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); show(current + 1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); show(current - 1); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
+});
+
+renderHeader();
+renderScenarios();
+</script>
+</body>
+</html>

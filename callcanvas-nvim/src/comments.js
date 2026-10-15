@@ -488,5 +488,5 @@ function applyHighlights(jsonPath, items, options = {}) {
 
 module.exports = {
     scanCanvasFiles, canvasBaseDir, describeCanvas, listCanvases, resolveCanvasArg, applyComments, applyHighlights,
-    expandLineSpec,
+    expandLineSpec, readCanvas, writeCanvas, isBaseContent,
 };

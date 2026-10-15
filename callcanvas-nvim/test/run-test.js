@@ -771,6 +771,140 @@ async function testCommentCli() {
 }
 
 /**
+ * `callcanvas evidence`: after an e2e run, an AI writes the run's JaCoCo line coverage into a canvas
+ * (evidence) so the viewer hatches the lines the e2e ran. No host. Stale files (the canvas shows other
+ * code than the file now) are not hatched; a failed e2e scenario removes the evidence.
+ */
+async function testEvidenceCli() {
+    section('callcanvas evidence (e2e line coverage on a canvas, no host)');
+    const { withSavedCanvasData } = require('../src/server');
+    const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'callcanvas-evidence-'));
+    const outDir = path.join(root, 'build', 'call-hierarchy-output');
+    fs.mkdirSync(outDir, { recursive: true });
+    const SRC = 'src/main/java/com/ex/OrderService.java';
+    const source = ['package com.ex;', '', 'class OrderService {', '    void place(int q) {', '        if (q > 9) {',
+        '            throw new IllegalArgumentException();', '        }', '        save(q);', '    }', '}'];
+    fs.mkdirSync(path.join(root, path.dirname(SRC)), { recursive: true });
+    fs.writeFileSync(path.join(root, SRC), source.join('\n') + '\n');
+    const canvas = path.join(outDir, 'callcanvas_changeset_abcdef12.json');
+    fs.writeFileSync(canvas, JSON.stringify({ windows: [
+        { id: 'w-place', filePath: SRC, startLine: 4, code: source.slice(3, 9).join('\n'),
+            diffState: { hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 10, lines: [] }] } },
+        { id: 'w-test', filePath: 'src/test/java/com/ex/OrderServiceTest.java', startLine: 1, code: 'class OrderServiceTest {}' },
+    ], connections: [], metadata: { changeSet: { kind: 'commit', commit: 'abcdef12', base: 'x', files: [] } } }, null, 2));
+    const xml = path.join(root, 'build', 'e2e.xml');
+    fs.writeFileSync(xml, '<?xml version="1.0"?><report name="e2e"><package name="com/ex"><sourcefile name="OrderService.java">'
+        + '<line nr="4" mi="0" ci="2" mb="0" cb="0"/><line nr="5" mi="0" ci="3" mb="1" cb="1"/>'
+        + '<line nr="6" mi="4" ci="0" mb="0" cb="0"/><line nr="8" mi="0" ci="3" mb="0" cb="0"/>'
+        + '</sourcefile></package></report>');
+    const evidenceDir = path.join(root, 'e2e', 'evidence');
+    const scenario = (name, status) => {
+        fs.mkdirSync(path.join(evidenceDir, name), { recursive: true });
+        fs.writeFileSync(path.join(evidenceDir, name, 'meta.json'), JSON.stringify({ title: name, status, steps: [] }));
+    };
+    scenario('order', 'passed');
+    scenario('list', 'passed');
+    fs.writeFileSync(path.join(evidenceDir, 'report.html'), '<html></html>');
+    const read = () => JSON.parse(fs.readFileSync(canvas, 'utf8'));
+    const cli = args => runCli([...args, '--root', root], { cwd: root });
+
+    const original = read();
+    const ok = await cli(['evidence', '--coverage', 'build/e2e.xml', '--evidence', 'e2e/evidence']);
+    const ev = read().evidence;
+    check('the coverage of the canvas files is written (default canvas = newest), keyed by the window filePath',
+        ok.code === 0 && ev && ev.kind === 'e2e' && JSON.stringify(ev.files[SRC].lines['5']) === '[0,3,1,1]'
+        && Object.keys(ev.files).length === 1 && ok.stdout.includes(`ok     ${SRC}  run 3 / not run 1 lines`),
+        ok.stdout + ok.stderr);
+    check('the scenario results, the report and the coverage (relative to the canvas root) are recorded',
+        ev && JSON.stringify(ev.scenarios) === '{"total":2,"passed":2,"skipped":0}'
+        && ev.report === path.join('e2e', 'evidence', 'report.html') && ev.coverage === path.join('build', 'e2e.xml')
+        && !!ev.coverageAt, JSON.stringify(ev));
+    const strip = d => JSON.stringify(d, (k, v) => (k === 'evidence') ? undefined : v);
+    check('nothing but evidence changes in the JSON', strip(read()) === strip(original));
+    const html = '<script>window.CALLCANVAS_CONFIG = {\n'
+        + '            initialData: {"windows":[],"connections":[]},\n'
+        + '            jsonFilePath: "x"\n        };</script>';
+    const served = extractInitialData(withSavedCanvasData(html, canvas));
+    check('a browser reload serves the evidence', !!served && !!served.evidence && !!served.evidence.files[SRC]);
+
+    fs.writeFileSync(path.join(root, SRC), source.map((l, i) => i === 7 ? '        store(q);' : l).join('\n') + '\n');
+    const stale = await cli(['evidence', '--coverage', 'build/e2e.xml', '--evidence', 'e2e/evidence']);
+    check('a file whose shown lines differ from the file now is stale (not hatched, exit 1)',
+        stale.code === 1 && read().evidence.files[SRC].stale === true && !read().evidence.files[SRC].lines
+        && stale.stdout.includes(`STALE  ${SRC} — line 8 differs from the canvas`), stale.stdout + stale.stderr);
+    fs.writeFileSync(path.join(root, SRC), source.join('\n') + '\n');
+
+    scenario('cancel', 'failed');
+    const failed = await cli(['evidence', '--coverage', 'build/e2e.xml', '--evidence', 'e2e/evidence']);
+    check('a failed e2e scenario removes the evidence (exit 1, names the scenario)',
+        failed.code === 1 && !('evidence' in read()) && failed.stdout.includes('FAILED e2e failed (1): cancel')
+        && failed.stdout.includes('(evidence removed)'), failed.stdout + failed.stderr);
+    fs.rmSync(path.join(evidenceDir, 'cancel'), { recursive: true });
+
+    await cli(['evidence', '--coverage', 'build/e2e.xml']);
+    const removed = await cli(['evidence', '--remove']);
+    check('--remove deletes it; without --evidence no scenario results are recorded',
+        removed.code === 0 && removed.stdout.includes('evidence removed') && !('evidence' in read()), removed.stdout);
+    // is it the e2e run's report only? JVM runs (sessioninfo) outside the e2e (unit tests merged in) are reported
+    // for a person to check — written anyway, exit unchanged
+    const now = Date.now();
+    const sessionsXml = (sessions) => fs.readFileSync(xml, 'utf8').replace('<package', sessions.map(([id, a, b]) =>
+        `<sessioninfo id="${id}" start="${a}" dump="${b}"/>`).join('') + '<package');
+    fs.writeFileSync(path.join(root, 'build', 'merged.xml'), sessionsXml([['app', now - 60000, now + 60000], ['junit', now - 3600000, now - 3000000]]));
+    fs.writeFileSync(path.join(root, 'build', 'e2e-only.xml'), sessionsXml([['app', now - 60000, now + 60000]]));
+    const merged = await cli(['evidence', '--coverage', 'build/merged.xml', '--evidence', 'e2e/evidence']);
+    const mergedEv = read().evidence;
+    check('a JaCoCo run outside the e2e (unit tests merged in?): CHECK, written anyway, exit 0, recorded as duringE2e false',
+        merged.code === 0 && merged.stdout.includes('CHECK  1 of 2 JaCoCo run(s)') && merged.stdout.includes('ask the user')
+        && !!mergedEv && JSON.stringify(mergedEv.sessions.map(sn => [sn.id, sn.duringE2e])) === '[["app",true],["junit",false]]',
+        merged.stdout + merged.stderr);
+    const e2eOnly = await cli(['evidence', '--coverage', 'build/e2e-only.xml', '--evidence', 'e2e/evidence']);
+    const noSessions = await cli(['evidence', '--coverage', 'build/e2e.xml', '--evidence', 'e2e/evidence']);
+    check('the e2e run only: no CHECK; a report without sessioninfo: CHECK says it could not be checked (exit 0)',
+        e2eOnly.code === 0 && !e2eOnly.stdout.includes('CHECK')
+        && noSessions.code === 0 && noSessions.stdout.includes('CHECK  the report has no sessioninfo'),
+        e2eOnly.stdout + noSessions.stdout);
+
+    const missing = await cli(['evidence', '--coverage', 'build/none.xml']);
+    check('a missing coverage report fails', missing.code !== 0 && /coverage report not found/.test(missing.stderr + missing.stdout),
+        missing.stdout + missing.stderr);
+
+    // the evidence report: the screenshots per scenario in one HTML file (images inlined)
+    fs.writeFileSync(path.join(evidenceDir, 'order', '01.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    fs.writeFileSync(path.join(evidenceDir, 'order', 'meta.json'), JSON.stringify({ title: '注文 › 正常', file: 'tests/order.spec.ts',
+        line: 4, status: 'passed', error: null, steps: [{ png: '01.png', caption: '注文完了 <b>' }] }));
+    const report = await cli(['evidence-report', '--evidence', 'e2e/evidence']);
+    const reportHtml = fs.readFileSync(path.join(evidenceDir, 'report.html'), 'utf8');
+    check('evidence-report writes report.html with the scenarios and the screenshots inlined (exit 0)',
+        report.code === 0 && report.stdout.includes('scenarios 2, failed 0, screenshots 1')
+        && reportHtml.includes('data:image/png;base64,iVBORw0KGgo') && reportHtml.includes('注文 › 正常')
+        && reportHtml.includes('\\u003cb>') && !reportHtml.includes('/*__REPORT__*/'), report.stdout + report.stderr);
+    scenario('cancel', 'failed');
+    const failedReport = await cli(['evidence-report', '--evidence', 'e2e/evidence', '--out', 'build/r.html']);
+    check('a failed scenario: the report is still written, exit 1 and says to fix it first',
+        failedReport.code === 1 && fs.existsSync(path.join(root, 'build', 'r.html'))
+        && failedReport.stdout.includes('FAILED 1 scenario(s)'), failedReport.stdout + failedReport.stderr);
+    fs.rmSync(path.join(evidenceDir, 'cancel'), { recursive: true });
+
+    // the host serves a canvas' report at /evidence/<canvasId> (the viewer's e2e menu opens it)
+    await cli(['evidence', '--coverage', 'build/e2e.xml', '--evidence', 'e2e/evidence']);
+    const { ViewerServer } = require('../src/server');
+    const server = new ViewerServer({ port: 0 });
+    const { port, token } = await server.listen();
+    server.setCanvas('cv1', '<html></html>', { jsonPath: canvas });
+    server.setCanvas('cv2', '<html></html>', { jsonPath: path.join(outDir, 'callcanvas_none.json') });
+    const origin = `http://127.0.0.1:${port}`;
+    const reportPage = await get(origin, `/evidence/cv1?t=${token}`);
+    const none = await get(origin, `/evidence/cv2?t=${token}`);
+    const denied = await get(origin, '/evidence/cv1');
+    check('/evidence/<canvasId> serves the report of the canvas (token needed, 404 without a report)',
+        reportPage.status === 200 && reportPage.body.includes('注文 › 正常') && /default-src 'none'/.test(reportPage.headers['content-security-policy'] || '')
+        && none.status === 404 && denied.status === 403, `${reportPage.status} ${none.status} ${denied.status}`);
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+}
+
+/**
  * `callcanvas highlight`: an AI (the callcanvas-highlight skill) highlights lines of a canvas by
  * file + line (or a range), with no host running. Stored where the viewer stores its own
  * highlights (windows[].highlightLines).
@@ -1395,6 +1529,7 @@ async function main() {
     await testIndexHook();
     await testCommentCli();
     await testHighlightCli();
+    await testEvidenceCli();
 
     if (!fs.existsSync(TARGET_FILE)) {
         console.log(`\nSKIP host tests: ${TARGET_FILE} not found`);
