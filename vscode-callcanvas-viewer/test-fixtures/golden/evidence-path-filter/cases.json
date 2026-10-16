@@ -1,0 +1,410 @@
+[
+  {
+    "label": "targets: missed / partial; no evidence (template) / stale / fully run and lines outside the window are not; deleted (base) content and windows without a diff are not",
+    "input": {
+      "evidence": {
+        "kind": "e2e",
+        "files": {
+          "src/Run.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                0,
+                0
+              ],
+              "3": [
+                0,
+                2,
+                0,
+                0
+              ]
+            }
+          },
+          "src/Missed.java": {
+            "lines": {
+              "2": [
+                4,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "src/Partial.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                1,
+                1
+              ]
+            }
+          },
+          "src/Outside.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                0,
+                0
+              ],
+              "9": [
+                5,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "src/Stale.java": {
+            "stale": true,
+            "reason": "changed after the e2e"
+          },
+          "src/Del.java": {
+            "lines": {
+              "2": [
+                5,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      },
+      "windows": [
+        {
+          "id": "run",
+          "filePath": "src/Run.java",
+          "startLine": 1,
+          "code": "a() {\n  x();\n  y();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 4,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "missed",
+          "filePath": "src/Missed.java",
+          "startLine": 1,
+          "code": "b() {\n  x();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "partial",
+          "filePath": "src/Partial.java",
+          "startLine": 1,
+          "code": "c() {\n  if (y) x();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "outsideWin",
+          "filePath": "src/Outside.java",
+          "startLine": 1,
+          "code": "d() {\n  x();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 8,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "tmpl",
+          "filePath": "src/t.html",
+          "startLine": 1,
+          "code": "<p>\n</p>",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 2,
+                "lines": []
+              }
+            ]
+          },
+          "language": null
+        },
+        {
+          "id": "stale",
+          "filePath": "src/Stale.java",
+          "startLine": 1,
+          "code": "e;",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "del",
+          "filePath": "src/Del.java",
+          "startLine": 1,
+          "code": "f() {\n  x();\n}",
+          "change": {
+            "source": "base"
+          },
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 3,
+                "newStart": 0,
+                "newCount": 0,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "plain",
+          "filePath": "src/Missed.java",
+          "startLine": 2,
+          "code": "  x();",
+          "language": "java"
+        }
+      ]
+    },
+    "expected": {
+      "targets": [
+        "missed",
+        "partial"
+      ]
+    }
+  },
+  {
+    "label": "path: the roots and via windows down to the targets; a branch that reaches only fully run windows is not shown",
+    "input": {
+      "evidence": {
+        "kind": "e2e",
+        "files": {
+          "src/A.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                0,
+                0
+              ]
+            }
+          },
+          "src/B.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                0,
+                0
+              ]
+            }
+          },
+          "src/C.java": {
+            "lines": {
+              "2": [
+                6,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "src/D.java": {
+            "lines": {
+              "2": [
+                0,
+                3,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      },
+      "windows": [
+        {
+          "id": "root",
+          "filePath": "src/A.java",
+          "startLine": 1,
+          "code": "a() {\n  b();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "via",
+          "filePath": "src/V.java",
+          "startLine": 1,
+          "code": "v() {\n  c();\n}",
+          "language": "java"
+        },
+        {
+          "id": "unreached",
+          "filePath": "src/C.java",
+          "startLine": 1,
+          "code": "c() {\n  x();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "reached",
+          "filePath": "src/B.java",
+          "startLine": 1,
+          "code": "b() {\n  x();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        },
+        {
+          "id": "otherRoot",
+          "filePath": "src/D.java",
+          "startLine": 1,
+          "code": "d() {\n  x();\n}",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldCount": 0,
+                "newStart": 2,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        }
+      ],
+      "connections": [
+        {
+          "from": "root",
+          "to": "via"
+        },
+        {
+          "from": "via",
+          "to": "unreached"
+        },
+        {
+          "from": "root",
+          "to": "reached"
+        }
+      ],
+      "rootIds": [
+        "root",
+        "otherRoot"
+      ]
+    },
+    "expected": {
+      "targets": [
+        "unreached"
+      ],
+      "path": [
+        "root",
+        "unreached",
+        "via"
+      ]
+    }
+  },
+  {
+    "label": "no evidence: no targets",
+    "input": {
+      "evidence": null,
+      "windows": [
+        {
+          "id": "w",
+          "filePath": "src/A.java",
+          "startLine": 1,
+          "code": "a();",
+          "diffState": {
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 1,
+                "newCount": 1,
+                "lines": []
+              }
+            ]
+          },
+          "language": "java"
+        }
+      ]
+    },
+    "expected": {
+      "targets": []
+    }
+  }
+]

@@ -623,6 +623,7 @@ function loadWebviewFunctions(settingsOverride) {
         'findEvidenceFile',
         'evidenceLinesForWindow',
         'summarizeEvidence',
+        'findEvidenceUnreachedWindowIds',
         'evidenceSessionsOutsideE2e',
     ];
 

@@ -5122,6 +5122,50 @@ function summarizeEvidence(evidence, windows) {
 }
 
 /**
+ * Ids of the windows with a changed line the e2e did not (fully) reach: a shown added line that ran partly or not at
+ * all (the 未実行 of the e2e menu). Files without coverage (templates, scripts, tests) and stale evidence are not
+ * targets: nothing says the e2e did not reach them. Deleted (base) content has no added line.
+ */
+function findEvidenceUnreachedWindowIds(evidence, windows) {
+    if (!evidence || !Array.isArray(windows)) return [];
+    const ids = [];
+    for (const w of windows) {
+        if (!w || (w.change && w.change.source === 'base')) continue;
+        const hunks = w._diffHunks || (w.diffState && w.diffState.hunks);
+        if (!Array.isArray(hunks) || !hunks.length) continue;
+        const shown = new Set((Array.isArray(w.code) ? w.code : []).filter(l => l.diffType !== 'removed').map(l => l.line));
+        const file = findEvidenceFile(evidence, w.filePath);
+        if (!file || file.stale) continue;
+        const unreached = hunks.some(h => {
+            for (let n = h.newStart; n < h.newStart + Math.max(h.newCount || 0, 0); n++) {
+                if (!shown.has(n)) continue;
+                const ev = classifyEvidenceLine(file.lines && file.lines[String(n)]);
+                if (ev === 'partial' || ev === 'missed') return true;
+            }
+            return false;
+        });
+        if (unreached) ids.push(w.id);
+    }
+    return ids;
+}
+
+/** Show only the windows on the paths from the roots to the windows with lines the e2e did not reach */
+function applyEvidencePathFilter() {
+    if (!currentData || !Array.isArray(currentData.windows) || !currentData.evidence) return;
+    const targetIds = findEvidenceUnreachedWindowIds(currentData.evidence, currentData.windows);
+    if (targetIds.length === 0) {
+        showToast('e2e が届かなかった変更行はありません', 'info');
+        return;
+    }
+    const visibleIds = findPathWindows(findRootIds(), targetIds);
+    currentData.windows.forEach(w => {
+        w.visible = visibleIds.has(w.id);
+    });
+    resetLayout();
+    showToast(`e2e が届かなかった行のあるウィンドウ ${targetIds.length} 件への経路を表示します（「すべて表示」で戻す）`, 'info');
+}
+
+/**
  * JaCoCo runs in the report that did not run during the e2e (`evidence.sessions[].duringE2e === false`, checked by
  * `callcanvas evidence`): unit / integration test coverage merged in would mark lines the e2e never ran as run.
  * Not an error — shown for a person to check.
@@ -5203,6 +5247,10 @@ function updateEvidenceMenu() {
         });
         addSwitch(evidenceMode === mode, evidenceMode === mode ? '選択中' : '');
     });
+    addSeparator();
+    addItem('🧭 届かなかった行への経路のみ表示',
+        'e2e が届かなかった変更行（一部のみ実行・未実行）を持つウィンドウと、ルートからそこまでの経路だけを表示（カバレッジの無いファイル・古いエビデンスは対象外。「⇄ すべて表示」で戻す）',
+        () => applyEvidencePathFilter());
     addSeparator();
     addItem('変更行の内訳', '');
     addItem(`  実行済み ${sum.proven}`, 'e2e で行のすべての命令・分岐が実行された');

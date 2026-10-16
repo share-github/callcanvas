@@ -113,6 +113,18 @@ const testRegistry = {
         },
         args: (input) => [input],
     },
+    // e2e が届かなかった行への経路のみ: 対象ウィンドウ（一部・未実行・カバレッジ無し・古い）とルートからの経路
+    'evidence-path-filter': {
+        fn: (input) => {
+            const windows = (input.windows || []).map(w => wv.normalizeWindowData(w));
+            const targets = wv.findEvidenceUnreachedWindowIds(input.evidence, windows);
+            const data = { windows, connections: input.connections || [] };
+            const out = { targets };
+            if (input.rootIds) out.path = [...wv.findPathWindows(data, input.rootIds, targets)].sort();
+            return out;
+        },
+        args: (input) => [input],
+    },
     'carry-canvas-filters': {
         fn: ext.carryCanvasFilters,
         args: (input) => [input.oldJson, input.newData],
