@@ -1,6 +1,6 @@
 ---
 name: callcanvas-open
-description: "CallCanvas のキャンバスを開いて、ブラウザの URL を渡す。メソッドの呼び出し階層（Java / JavaScript / TypeScript）、コミット・未コミットの変更・AI の作業を追うライブの変更集合、集めたファイル（Controller とその Thymeleaf テンプレート・スクリプト等）を 1 枚に描く集合キャンバス。「callcanvas で見せて」「キャンバスで開いて」「このメソッドの呼び出し階層を描いて」「直前のコミットをキャンバスで」「この機能の関連ファイルを 1 枚に」や、open / show / visualize in callcanvas, on a canvas と頼まれたときに使う。"
+description: "CallCanvas のキャンバスを開いて、ブラウザの URL を渡す。メソッドの呼び出し階層（Java / JavaScript / TypeScript）、コミット・2 つのコミット / ブランチ間（範囲）・未コミットの変更・AI の作業を追うライブの変更集合、集めたファイル（Controller とその Thymeleaf テンプレート・スクリプト等）を 1 枚に描く集合キャンバス。「callcanvas で見せて」「キャンバスで開いて」「このメソッドの呼び出し階層を描いて」「直前のコミットをキャンバスで」「main と feature の差分をキャンバスで」「この機能の関連ファイルを 1 枚に」や、open / show / visualize in callcanvas, on a canvas と頼まれたときに使う。"
 ---
 
 # CallCanvas: open a canvas
@@ -39,11 +39,14 @@ host on (for example a port a container publishes). They only matter when the ho
 ```bash
 {{CALLCANVAS}} changeset <commit>{{HOST_ARGS}}     # that commit's changes (against its first parent)
 {{CALLCANVAS}} changeset workbench{{HOST_ARGS}}    # the uncommitted changes (git diff HEAD)
+{{CALLCANVAS}} changeset <A>..<B>{{HOST_ARGS}}     # a range: git diff A B (an empty side is HEAD: <A>..)
+{{CALLCANVAS}} changeset <A>...<B>{{HOST_ARGS}}    # a range like a PR: git diff A...B (from merge-base(A, B))
 {{CALLCANVAS}} changeset live{{HOST_ARGS}}         # follows the working tree from now on (your edits)
 ```
 
-Always give the target: without one it would ask the user in Neovim. There are no ranges
-(`a..b`): one commit or the workbench. `live` rebuilds as you edit when the user installed the
+Always give the target: without one it would ask the user in Neovim. A range is written like
+git's (`main..feature`, `main...feature` for a branch's own changes). An unknown revision, or `A...B`
+with no common ancestor, is an error saying so. `live` rebuilds as you edit when the user installed the
 CallCanvas hooks; the user takes each rebuild in from the canvas's badge.
 No changes = an error saying so (nothing is opened).
 

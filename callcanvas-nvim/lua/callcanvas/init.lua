@@ -283,6 +283,8 @@ end
 -- --- change set -------------------------------------------------------------------
 -- What a change set canvas shows is the same two things as the viewer's diff display
 -- ("📝 コミット変更" / "📄 ワークベンチ"): one commit, or the workbench (git diff HEAD).
+-- A range is given as an argument like git's (`A..B` = git diff A B, `A...B` = from
+-- merge-base(A, B), an empty side is HEAD); the list does not offer ranges.
 
 -- How many recent commits the list offers.
 local RECENT_COMMIT_COUNT = 20
@@ -322,15 +324,15 @@ local function change_set_repo(anchor)
   return lines and lines[1] or nil
 end
 
---- The recent commits: { hash, subject, date } (date is relative, "2 days ago").
+--- The recent commits: { hash (short), full, subject, date } (date is relative, "2 days ago").
 local function recent_commits(repo)
   local commits = {}
   for _, line in ipairs(git_lines(repo, {
-    'log', '-' .. RECENT_COMMIT_COUNT, '--no-color', '--format=%h%x09%cr%x09%s',
+    'log', '-' .. RECENT_COMMIT_COUNT, '--no-color', '--format=%h%x09%H%x09%cr%x09%s',
   }) or {}) do
-    local hash, date, subject = line:match('^([^\t]*)\t([^\t]*)\t(.*)$')
+    local hash, full, date, subject = line:match('^([^\t]*)\t([^\t]*)\t([^\t]*)\t(.*)$')
     if hash then
-      table.insert(commits, { hash = hash, subject = subject, date = date })
+      table.insert(commits, { hash = hash, full = full, subject = subject, date = date })
     end
   end
   return commits
@@ -338,14 +340,16 @@ end
 
 --- The choices for :CallCanvasChangeSet without an argument, in order: live (follow
 --- the changes from now on), the workbench (with its file count, so an empty one shows
---- as 0), then the commits, newest first.
---- Each is { text = <shown>, target = <hash | 'workbench' | 'live'> }.
+--- as 0), picking a range of two commits / branches, then the commits, newest first.
+--- Each is { text = <shown>, target = <hash | 'workbench' | 'live'> }, or
+--- { text, pick_range = true } for the range (asked next by pick_range).
 function M.change_set_choices(repo)
   -- Same files as the viewer's workbench: git diff HEAD (tracked files only).
   local workbench = git_lines(repo, { 'diff', 'HEAD', '--name-only' }) or {}
   local choices = {
     { text = 'ライブ（今からの変更を追う）', target = LIVE_ARG },
     { text = ('ワークベンチ（未コミットの変更: %d ファイル）'):format(#workbench), target = WORKBENCH_ARG },
+    { text = '範囲を選ぶ…（2 つのコミット / ブランチを比べる）', pick_range = true },
   }
   for index, commit in ipairs(recent_commits(repo)) do
     local text = ('%s  %s  (%s)'):format(commit.hash, commit.subject, commit.date)
@@ -357,6 +361,118 @@ function M.change_set_choices(repo)
   return choices
 end
 
+--- The local branches (git for-each-ref refs/heads, in its order):
+--- { name, hash (full), subject, current }.
+local function local_branches(repo)
+  local branches = {}
+  for _, line in ipairs(git_lines(repo, {
+    'for-each-ref', 'refs/heads', '--format=%(HEAD)%09%(refname:short)%09%(objectname)%09%(subject)',
+  }) or {}) do
+    local head, name, hash, subject = line:match('^(.)\t([^\t]*)\t([^\t]*)\t(.*)$')
+    if name then
+      table.insert(branches, { name = name, hash = hash, subject = subject, current = head == '*' })
+    end
+  end
+  return branches
+end
+
+--- The full hash of a rev, or nil.
+local function commit_hash(repo, rev)
+  local lines = git_lines(repo, { 'rev-parse', '--verify', '--quiet', rev .. '^{commit}' })
+  return lines and lines[1] or nil
+end
+
+--- The candidates for one side of a range: { text, rev, hash }. The base (比較元) is
+--- the local branches (the current one marked), then the recent commits shown as in
+--- the first list. The head (比較先) starts with the current branch (HEAD when on no
+--- branch) and leaves out what points at the base's commit (`exclude`, a full hash).
+function M.range_candidates(repo, side, exclude)
+  local branches = local_branches(repo)
+  local function branch_item(branch)
+    return {
+      text = ('ブランチ %s%s  %s'):format(branch.name, branch.current and '（今のブランチ）' or '', branch.subject),
+      rev = branch.name,
+      hash = branch.hash,
+    }
+  end
+  local items = {}
+  if side == 'head' then
+    local current = vim.tbl_filter(function(b) return b.current end, branches)
+    if #current > 0 then
+      table.insert(items, branch_item(current[1]))
+    else
+      local hash = commit_hash(repo, 'HEAD')
+      if hash then
+        table.insert(items, { text = 'HEAD（今のコミット）', rev = 'HEAD', hash = hash })
+      end
+    end
+    for _, branch in ipairs(branches) do
+      if not branch.current then
+        table.insert(items, branch_item(branch))
+      end
+    end
+  else
+    for _, branch in ipairs(branches) do
+      table.insert(items, branch_item(branch))
+    end
+  end
+  for _, commit in ipairs(recent_commits(repo)) do
+    table.insert(items, {
+      text = ('%s  %s  (%s)'):format(commit.hash, commit.subject, commit.date),
+      rev = commit.hash,
+      hash = commit.full,
+    })
+  end
+  return vim.tbl_filter(function(item) return item.hash ~= exclude end, items)
+end
+
+--- Whether a and b have diverged (neither is an ancestor of the other). Otherwise
+--- `A..B` and `A...B` need no choosing: the same changes when a is the ancestor, none
+--- for `A...B` when b is.
+local function diverged(repo, a, b)
+  local function ancestor(x, y)
+    local ok, result = pcall(function()
+      return vim.system({ 'git', '-C', repo, 'merge-base', '--is-ancestor', x, y }, { text = true }):wait()
+    end)
+    return ok and result and result.code == 0
+  end
+  return not ancestor(a, b) and not ancestor(b, a)
+end
+
+--- Pick a range here (vim.ui.select, one after the other): the base, then the head,
+--- then — only when they have diverged — from the fork point (`A...B`, like a pull
+--- request) or directly (`A..B`). Esc anywhere picks nothing. on_target gets the range.
+function M.pick_range(repo, on_target)
+  local function format_item(item) return item.text end
+  vim.ui.select(M.range_candidates(repo, 'base'), {
+    prompt = '範囲: 比較元（base）', format_item = format_item,
+  }, function(base)
+    if not base then
+      return
+    end
+    vim.ui.select(M.range_candidates(repo, 'head', base.hash), {
+      prompt = ('範囲: 比較先（head）  比較元 %s'):format(base.rev), format_item = format_item,
+    }, function(head)
+      if not head then
+        return
+      end
+      if not diverged(repo, base.hash, head.hash) then
+        return on_target(base.rev .. '..' .. head.rev)
+      end
+      vim.ui.select({
+        { text = ('分岐点から（%s...%s。PR と同じ）'):format(base.rev, head.rev), target = base.rev .. '...' .. head.rev },
+        { text = ('直接比較（%s..%s）'):format(base.rev, head.rev), target = base.rev .. '..' .. head.rev },
+      }, {
+        prompt = ('範囲: %s と %s は分岐しています。どう比べますか'):format(base.rev, head.rev), format_item = format_item,
+      }, function(how)
+        if how then
+          on_target(how.target)
+        end
+      end)
+    end)
+  end)
+end
+
 --- "変更集合 <hash>（<subject>）: N ファイル / M 島" from the host's answer.
 local function change_set_headline(target, payload)
   local cs = type(payload.changeSet) == 'table' and payload.changeSet or {}
@@ -366,6 +482,8 @@ local function change_set_headline(target, payload)
     return ('変更集合 ライブ: %d ファイル / %d 島（ブラウザの「取り込む」で最新に）'):format(cs.fileCount or 0, cs.islandCount or 0)
   elseif cs.kind == 'workbench' then
     name = 'ワークベンチ'
+  elseif cs.kind == 'range' then
+    name = (value(cs.base) or '') .. (cs.threeDot == true and '...' or '..') .. (value(cs.head) or '')
   else
     local subject = value(cs.subject)
     name = (value(cs.commit) or target) .. (subject and ('（' .. subject .. '）') or '')
@@ -382,6 +500,8 @@ local function change_set_failed(target, err)
   if target == WORKBENCH_ARG then
     notify('ワークベンチに未コミットの変更はありません（0 ファイル）。'
       .. 'コミットの変更は :CallCanvasChangeSet の一覧でコミットを選んでください', vim.log.levels.WARN)
+  elseif target:find('..', 1, true) then
+    notify(('範囲 %s に変更はありません（0 ファイル）'):format(target), vim.log.levels.WARN)
   else
     notify(('コミット %s に変更はありません（0 ファイル）。別のコミットを :CallCanvasChangeSet で選んでください'):format(target),
       vim.log.levels.WARN)
@@ -389,7 +509,7 @@ local function change_set_failed(target, err)
   return true
 end
 
---- Build the canvas for a target that is already decided (a hash or 'workbench').
+--- Build the canvas for a target that is already decided (a hash, a range `A..B` / `A...B` or 'workbench').
 local function run_change_set(target, anchor)
   local label = (target == WORKBENCH_ARG and 'ワークベンチ') or (target == LIVE_ARG and 'ライブ') or target
   notify('変更集合を作成中: ' .. label .. ' ...')
@@ -409,11 +529,11 @@ local function run_change_set(target, anchor)
   })
 end
 
---- One canvas for the changes of a commit (`hash`) or of the workbench (`workbench`,
---- the uncommitted changes — git diff HEAD).
+--- One canvas for the changes of a commit (`hash`), of a range (`A..B` / `A...B`, like
+--- git diff) or of the workbench (`workbench`, the uncommitted changes — git diff HEAD).
 ---
 --- Without an argument the target is chosen here first (vim.ui.select — a picker
---- under LazyVim): the workbench, then the recent commits. The host then gets the
+--- under LazyVim): live, the workbench, a range (M.pick_range), then the recent commits. The host then gets the
 --- target, so it never asks itself. The canvas opens like :CallCanvas's (URL copied,
 --- /c/<id>), next to the others. The anchor is the current buffer, or the cwd.
 function M.change_set(target, opts)
@@ -434,7 +554,9 @@ function M.change_set(target, opts)
     prompt = '変更集合キャンバス: どの変更を見ますか',
     format_item = function(choice) return choice.text end,
   }, function(choice)
-    if choice then
+    if choice and choice.pick_range then
+      M.pick_range(repo, function(range) run_change_set(range, anchor) end)
+    elseif choice then
       run_change_set(choice.target, anchor)
     end
   end)
@@ -1073,7 +1195,7 @@ function M.setup(opts)
   end, {
     nargs = '?',
     complete = function(arglead) return M.complete_change_set(arglead) end,
-    desc = 'CallCanvas: one canvas for the changes of a commit or the workbench (no argument: pick from a list)',
+    desc = 'CallCanvas: one canvas for the changes of a commit, a range (A..B / A...B) or the workbench (no argument: pick from a list)',
   })
 
   vim.api.nvim_create_user_command('CallCanvasInstall', function(cmd)

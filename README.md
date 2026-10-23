@@ -24,7 +24,7 @@ Viewer と、対象言語の解析拡張を入れる。全部入れても問題�
 ## 前提
 
 - VS Code 1.85 以上（Cursor / Windsurf など VS Code 互換エディタも可。CLI 名を `code` から `cursor` / `windsurf` に置き換える）
-- Java 解析を使う場合: **Java 21 以上**の実行環境（`java` が PATH にあるか、`javaCallHierarchy.javaPath` で指定）。解析対象プロジェクトの Java バージョンとは別
+- Java 解析を使う場合: **Java 25 以上**の実行環境（`java` が PATH にあるか、`javaCallHierarchy.javaPath` で指定）。解析対象プロジェクトの Java バージョンとは別
 
 ## VSIX のインストール
 
@@ -109,10 +109,12 @@ code --uninstall-extension share-github.callcanvas-viewer \
 
 Java ではクラス宣言行にカーソルを置くとクラス単位で解析する（初回はインデックス構築の完了を待つ）。
 
-### 変更集合キャンバス（コミット / ワークベンチの変更を 1 枚に）
+### 変更集合キャンバス（コミット / ワークベンチ / 範囲の変更を 1 枚に）
 
-コマンドパレット → **`CallCanvas: Open Change Set`** で「📝 コミット」か「📄 ワークベンチ（未コミットの変更）」を選ぶと、
-その変更を 1 枚のキャンバスに描く。
+コマンドパレット → **`CallCanvas: Open Change Set`** で「📝 コミット」か「📄 ワークベンチ（未コミットの変更）」か「🔀 範囲」を選ぶと、
+その変更を 1 枚のキャンバスに描く。範囲は書式を覚えなくても選べる: 比較元（ローカルブランチ → 直近 20 コミット）→ 比較先
+（先頭は今のブランチ）→ 2 つが分岐しているときだけ「分岐点から（`A...B`。PR と同じ）」か「直接比較（`A..B`）」。
+候補に無い rev は「✏️ 入力する…」で入力する（`A..B` = `git diff A B`、`A...B` = `git diff A...B`＝merge-base から B まで）。
 
 - 変更ファイルは拡張子で java / clientside（HTML 系テンプレートと JS・TS）/ xml / sql / other の枠に分かれる。枠どうしは結ばない
 - Java は変更メソッドを呼び出し関係でまとめ、間にある未変更のメソッドは「経由」、共通の呼び出し元は「合流点」として描く
@@ -132,7 +134,7 @@ Java ではクラス宣言行にカーソルを置くとクラス単位で解析
 ### 前提
 
 - Neovim 0.10 以上、Node.js 18 以上
-- Java 解析を使う場合: Java 21 以上
+- Java 解析を使う場合: Java 25 以上
 - **拡張がビルド済みであること**（`out/` はリポジトリに含まれないため、下記のいずれか）
 
 ```bash
@@ -176,7 +178,7 @@ done
 | コマンド / キー | 動作 |
 |---|---|
 | `:CallCanvas`（`<leader>vv`） | カーソル位置のメソッド / 関数を解析し、URL をクリップボードへ入れる |
-| `:CallCanvasChangeSet [<hash>\|workbench\|live]`（`<leader>vc`） | 変更集合キャンバス。引数なしならライブ / ワークベンチ / 直近のコミットの一覧から選ぶ。`live` は AI の作業を追う（下記） |
+| `:CallCanvasChangeSet [<hash>\|A..B\|A...B\|workbench\|live]`（`<leader>vc`） | 変更集合キャンバス。範囲は `A..B` / `A...B`（git と同じ書式）。引数なしならライブ / ワークベンチ / 範囲を選ぶ…（比較元 → 比較先 → 分岐していれば `...` か `..`）/ 直近のコミットの一覧から選ぶ。`live` は AI の作業を追う（下記） |
 | `:CallCanvasInstall[!]` | Claude Code 連携をまとめて入れる: hook（ライブ変更集合・呼び出しインデックスの自動更新）と skill（キャンバスへのコメント・インデックスの構築）。`!` で両方外す（下記） |
 | `:CallCanvasInstallHook[!]` | hook だけを足す / 外す |
 | `:CallCanvasList`（`<leader>vl`） | 開いているキャンバスの一覧 |
@@ -219,7 +221,7 @@ Claude Code にキャンバスを開かせる:
 
 1. `:CallCanvasInstall` を済ませておく（`callcanvas-open` skill。nvim の `host` / `port` の設定を skill に埋め込むので、設定を変えたら入れ直す）
 2. 「OrderService#placeOrder の呼び出し階層を callcanvas で見せて」「直前のコミットを callcanvas で開いて」と頼む。AI は
-   `callcanvas open --file <path> --line N` / `callcanvas changeset <hash>|workbench|live` で開き、URL を返答に書く
+   `callcanvas open --file <path> --line N` / `callcanvas changeset <hash>|A..B|A...B|workbench|live` で開き、URL を返答に書く
 3. その URL をブラウザで開く（ホストの `/` を開いているタブは自動で切り替わる）。不要になったら AI に止めてもらう（`callcanvas stop`）
 4. 「OwnerController#showOwner からテンプレートまでを callcanvas で 1 枚に」のように頼むと、AI が関係するファイル（テンプレート・fragment・JS 等）を
    集めて**集合キャンバス**を開く（`callcanvas collection`）。CallCanvas は関係を推測せず、Java / JS / TS ＋行は呼び出し階層、
@@ -267,7 +269,7 @@ AI（Claude Code）の作業をライブで追う（ライブ変更集合）:
 2. AI に作業させる前に `:CallCanvasChangeSet live`（一覧の先頭「ライブ」でも可）。今の作業ツリーを起点にした空のキャンバスが開く
 3. 同じマシンの同じリポジトリで Claude Code に作業させる。作業ツリーが変わるたびにホストが裏で作り直し、
    ブラウザ右下のバッジに `更新あり（N ファイル / M 島） 取り込む` が出る。**押したときだけ**表示が新しくなる（読んでいる最中に変わらない）
-4. AI の 1 回目の作業をコミット / ワークベンチの変更集合で見たあとに追い始めるなら、そのキャンバスのバッジの
+4. AI の 1 回目の作業をコミット / ワークベンチ / 範囲の変更集合で見たあとに追い始めるなら、そのキャンバスのバッジの
    「● ライブ追従を開始」（その変更集合の起点のまま、これからの変更を足していく）
 
 - 起点は動かない。AI が途中でコミットしても、それまでの変更はキャンバスに残る
@@ -346,7 +348,7 @@ AI（Claude Code）の作業をライブで追う（ライブ変更集合）:
 1. ユーザーに、どのエディタの CLI（`code` / `cursor` / `windsurf`）を使うかと、解析対象プロジェクトのパスを確認する
 2. 「VSIX のインストール」のコマンドを、このリポジトリのルートで実行する
 3. `--list-extensions` で 4 拡張（または必要な分）が入ったことを確認する
-4. Java を解析する場合は `java -version` が 21 以上か確認する。足りなければユーザーに伝え、`javaCallHierarchy.javaPath` の設定を提案する
+4. Java を解析する場合は `java -version` が 25 以上か確認する。足りなければユーザーに伝え、`javaCallHierarchy.javaPath` の設定を提案する
 5. 「.vscode/settings.json の導入」に従って、対象プロジェクトに設定を入れる。既存の設定ファイルは上書きしない。`javaCallHierarchy.languageLevel` は対象プロジェクトの Java バージョン（`pom.xml` / `build.gradle` など）に合わせる
 6. ユーザーにウィンドウの再読み込みを依頼する
 7. Neovim で AI の作業をライブで追う（ライブ変更集合）・AI の編集に合わせて呼び出しインデックスを自動更新するなら Claude Code の hook が必要。`~/.claude/settings.json` を書き換えるので、

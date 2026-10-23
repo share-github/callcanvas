@@ -244,7 +244,7 @@ export async function analyzeNextLevelJava(
     log(`Java path: ${javaPath}`);
     if (!javaPath) {
         logError('Java not found');
-        vscode.window.showErrorMessage('Java not found. Please install Java 21 or higher.');
+        vscode.window.showErrorMessage('Java not found. Please install Java 25 or higher.');
         return;
     }
 
@@ -684,7 +684,7 @@ export async function analyzeIncomingCallsJava(
     const javaPath = await findJavaPath();
     log(`Java path: ${javaPath}`);
     if (!javaPath) {
-        vscode.window.showErrorMessage('Java not found. Please install Java 21 or higher.');
+        vscode.window.showErrorMessage('Java not found. Please install Java 25 or higher.');
         return;
     }
 

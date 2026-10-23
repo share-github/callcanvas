@@ -320,7 +320,8 @@ function extractJsonPath(html) {
 
 /**
  * What a change set canvas is about, read from its JSON (`metadata.changeSet`): a
- * commit (short hash + subject) or the workbench (uncommitted changes), and how many
+ * commit (short hash + subject), a range (short base and head, `..` or `...`) or the
+ * workbench (uncommitted changes), and how many
  * files and islands it has. Only for display (the canvas title, the summary Neovim
  * shows); null for other canvases.
  */
@@ -336,12 +337,30 @@ function changeSetSummary(jsonPath) {
         return null;
     }
     const summary = {
-        kind: changeSet.kind === 'workbench' || changeSet.kind === 'live' ? changeSet.kind : 'commit',
+        kind: ['workbench', 'live', 'range'].includes(changeSet.kind) ? changeSet.kind : 'commit',
         commit: null,
         subject: null,
         fileCount: Array.isArray(changeSet.files) ? changeSet.files.length : 0,
         islandCount: (canvas.groups || []).filter(group => group && group.kind === 'island').length
     };
+    if (summary.kind === 'range' && changeSet.base && changeSet.head) {
+        const revs = [String(changeSet.base), String(changeSet.head)];
+        let short = revs.map(rev => rev.slice(0, 7));
+        try {
+            const out = require('child_process').execFileSync(
+                'git', ['rev-parse', '--short', ...revs],
+                { cwd: path.dirname(jsonPath), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+            ).trim().split('\n');
+            if (out.length === 2 && out.every(Boolean)) {
+                short = out;
+            }
+        } catch {
+            // Not in this repository any more: the hashes alone still name it.
+        }
+        summary.base = short[0];
+        summary.head = short[1];
+        summary.threeDot = changeSet.threeDot === true;
+    }
     if (summary.kind === 'commit' && changeSet.commit) {
         summary.commit = String(changeSet.commit).slice(0, 7);
         try {
@@ -370,8 +389,14 @@ function quickPickLines(items) {
     ));
 }
 
-/** The canvas title of a change set: `変更集合 <short hash> <subject>` / `変更集合 ワークベンチ` / `変更集合 ライブ`. */
+/**
+ * The canvas title of a change set: `変更集合 <short hash> <subject>` / `変更集合 <base>..<head>`
+ * (`...` for a three-dot range) / `変更集合 ワークベンチ` / `変更集合 ライブ`.
+ */
 function changeSetTitle(summary) {
+    if (summary.kind === 'range') {
+        return `変更集合 ${summary.base}${summary.threeDot ? '...' : '..'}${summary.head}`;
+    }
     if (summary.kind === 'workbench') {
         return '変更集合 ワークベンチ';
     }
@@ -958,7 +983,7 @@ class CallCanvasHost {
 
     /**
      * What the badge of a canvas shows: a live canvas's state (rebuilding, a rebuild waiting to
-     * be taken in, the last error), or whether a commit / workbench change set can switch to live.
+     * be taken in, the last error), or whether a commit / workbench / range change set can switch to live.
      */
     liveStatus(canvasId) {
         const entry = this.live.get(canvasId);
@@ -981,7 +1006,7 @@ class CallCanvasHost {
             };
         }
         const summary = this.changeSets.get(canvasId);
-        return { ok: true, live: false, canStart: !!(summary && (summary.kind === 'commit' || summary.kind === 'workbench')) };
+        return { ok: true, live: false, canStart: !!(summary && ['commit', 'workbench', 'range'].includes(summary.kind)) };
     }
 
     /**
@@ -1028,15 +1053,15 @@ class CallCanvasHost {
     }
 
     /**
-     * Switch a commit / workbench change set to live: a live canvas with the same base (so
+     * Switch a commit / workbench / range change set to live: a live canvas with the same base (so
      * what it already shows stays, and what changes from now on is added), followed from the
      * working tree. Answers like `open`, so the browser can go to the new canvas.
      */
     async startLive(canvasId) {
         const entry = this.server.canvases.get(canvasId);
         const changeSet = entry && entry.jsonPath ? readChangeSet(entry.jsonPath) : null;
-        if (!changeSet || (changeSet.kind !== 'commit' && changeSet.kind !== 'workbench') || !changeSet.base) {
-            return { ok: false, error: 'コミットかワークベンチの変更集合キャンバスからだけライブにできます' };
+        if (!changeSet || !['commit', 'workbench', 'range'].includes(changeSet.kind) || !changeSet.base) {
+            return { ok: false, error: 'コミット・ワークベンチ・範囲の変更集合キャンバスからだけライブにできます' };
         }
         return this.open({
             file: path.dirname(entry.jsonPath),

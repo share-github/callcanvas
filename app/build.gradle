@@ -1,12 +1,12 @@
 plugins {
   id 'java'
   id 'application'
-  id 'com.github.johnrengelman.shadow' version '8.1.1'
+  id 'com.gradleup.shadow' version '9.6.1'
 }
 
 group = 'tools.depquery'
-version = '0.18.0'
-archivesBaseName = 'java-call-hierarchy-analyzer'
+version = '0.19.0'
+base { archivesName = 'java-call-hierarchy-analyzer' }
 
 repositories { mavenCentral() }
 
@@ -28,6 +28,8 @@ dependencies {
   }
   testImplementation 'com.tngtech.archunit:archunit-junit5:1.3.0' // 任意（規約テスト）
   testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
+  // Gradle 9 はテスト実行に JUnit Platform launcher を同梱しないため明示する（jupiter 5.10.3 と同じ 1.10.3）
+  testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.3'
   testImplementation 'org.json:json:20240303' // GoldenFileTest用
 }
 
@@ -69,7 +71,7 @@ tasks.register('updateGoldenFiles', JavaExec) {
 }
 
 java {
-  toolchain { languageVersion = JavaLanguageVersion.of(21) }
+  toolchain { languageVersion = JavaLanguageVersion.of(25) }
 }
 
 // application プラグインの不要なタスクを無効化（shadowJarのみ使用）

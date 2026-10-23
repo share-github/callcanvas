@@ -7,7 +7,7 @@
  *   callcanvas serve [--file <path> --line N] [--host H] [--port P]
  *   callcanvas command <commandId> [--arg <json>]...
  *   callcanvas build-index [--file <path>]
- *   callcanvas changeset [<hash>|workbench|live] [--file <path>]
+ *   callcanvas changeset [<hash>|<A>..<B>|<A>...<B>|workbench|live] [--file <path>]
  *   callcanvas notify
  *   callcanvas index-hook
  *   callcanvas install-hook [--remove] [--settings <path>]
@@ -104,8 +104,10 @@ Usage:
   callcanvas serve [--file <path>] [--line N] [options]
   callcanvas command <commandId> [--arg <json>] [--file <path> --line N]
   callcanvas build-index [--file <path>] [--root <dir>]
-  callcanvas changeset [<hash>|workbench|live] [--file <path>] [--nvim <servername>] [--json] [options]
+  callcanvas changeset [<hash>|<A>..<B>|<A>...<B>|workbench|live] [--file <path>] [--nvim <servername>] [--json] [options]
                        <hash>: that commit's changes (against its first parent);
+                       <A>..<B>: git diff A B; <A>...<B>: git diff A...B (from merge-base(A, B));
+                       an empty side is HEAD (<A>.. = <A>..HEAD);
                        workbench: the uncommitted changes (git diff HEAD);
                        live: follow the working tree from now on (untracked files too) —
                        rebuilt on \`callcanvas notify\`, taken in from the canvas's badge;
@@ -438,14 +440,14 @@ async function cmdCommand(options, commandId = options._[1]) {
 
 /**
  * `callcanvas.openChangeSet` — the viewer command behind `changeset`. It takes a
- * commit hash or `workbench` as its argument; without one it asks (commit or
+ * commit hash, a range (`A..B` / `A...B`) or `workbench` as its argument; without one it asks (commit or
  * workbench, then the hash), which the host forwards to Neovim.
  */
 const CHANGE_SET_COMMAND = 'callcanvas.openChangeSet';
 
 /**
- * `callcanvas changeset [<hash>|workbench]` — one canvas for the changes of a commit
- * (or of the workbench, i.e. the uncommitted changes).
+ * `callcanvas changeset [<hash>|<A>..<B>|<A>...<B>|workbench]` — one canvas for the changes of a commit,
+ * of a range (like git diff) or of the workbench, i.e. the uncommitted changes.
  * Unlike `command`, the canvas must stay viewable afterwards, so this goes through
  * a long-lived host (started like `open` when none is running), never a throwaway one.
  * The anchor may be a directory (cwd when Neovim has no buffer): the repository is

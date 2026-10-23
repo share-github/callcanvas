@@ -2,7 +2,7 @@
   "name": "java-call-hierarchy",
   "displayName": "Java Call Hierarchy Analyzer",
   "description": "Analyze and visualize Java method call hierarchies",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "publisher": "share-github",
   "license": "MIT",
   "author": "share-github",
@@ -65,7 +65,7 @@
         "javaCallHierarchy.javaPath": {
           "type": "string",
           "default": "",
-          "description": "Path to Java executable (leave empty to use PATH)"
+          "description": "Path to the java executable of a JDK 25 or higher, used to run the analyzer (independent of the Java version of the analyzed project). Leave empty to use java on PATH"
         },
         "javaCallHierarchy.languageLevel": {
           "type": "string",

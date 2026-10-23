@@ -23,7 +23,7 @@
     }
   },
   {
-    "label": "入力文字列 → 対象（hash / workbench。範囲・空はエラー）",
+    "label": "入力文字列 → 対象（hash / workbench / 範囲 A..B・A...B（片側が空なら HEAD）。空・不正な範囲はエラー）",
     "input": {
       "scenario": "parse-target"
     },
@@ -42,14 +42,132 @@
         "error": "コミットハッシュを指定してください"
       },
       "range": {
-        "error": "範囲は指定できません（コミット 1 つか workbench）: 'v1..v2'"
+        "kind": "range",
+        "base": "v1",
+        "head": "v2",
+        "threeDot": false
       },
       "baseDots": {
-        "error": "範囲は指定できません（コミット 1 つか workbench）: 'v1..'"
+        "kind": "range",
+        "base": "v1",
+        "head": "HEAD",
+        "threeDot": false
+      },
+      "headDots": {
+        "kind": "range",
+        "base": "HEAD",
+        "head": "v2",
+        "threeDot": false
       },
       "symmetric": {
-        "error": "範囲は指定できません（コミット 1 つか workbench）: 'a...b'"
+        "kind": "range",
+        "base": "a",
+        "head": "b",
+        "threeDot": true
+      },
+      "symmetricBaseOnly": {
+        "kind": "range",
+        "base": "a",
+        "head": "HEAD",
+        "threeDot": true
+      },
+      "dotsOnly": {
+        "error": "範囲の指定が不正です（A..B か A...B）: '..'"
+      },
+      "threeDotsOnly": {
+        "error": "範囲の指定が不正です（A..B か A...B）: '...'"
+      },
+      "nested": {
+        "error": "範囲の指定が不正です（A..B か A...B）: 'a..b..c'"
       }
+    }
+  },
+  {
+    "label": "範囲の解決（A..B = A と B、A...B = merge-base と B、片側が空なら HEAD、ファイルは git diff --name-only A B と同じ、解決できない rev・merge-base が無いとエラー）",
+    "input": {
+      "scenario": "resolve-range"
+    },
+    "expected": {
+      "twoDot": {
+        "base": "c1",
+        "head": "c3"
+      },
+      "threeDot": {
+        "base": "c2",
+        "head": "c2"
+      },
+      "threeDotForward": {
+        "base": "c1",
+        "head": "c3"
+      },
+      "baseOnly": {
+        "base": "c1",
+        "head": "c3"
+      },
+      "headOnly": {
+        "base": "c3",
+        "head": "c2"
+      },
+      "sameFilesAsGitDiff": true,
+      "unknownBase": {
+        "error": "Unknown revision: 'no-such-rev'"
+      },
+      "unknownHead": {
+        "error": "Unknown revision: 'no-such-rev'"
+      },
+      "noMergeBase": {
+        "error": "'orphan' と 'HEAD' に共通の祖先（merge-base）がありません"
+      },
+      "noMergeBaseTwoDot": {
+        "base": "orphan",
+        "head": "c3"
+      }
+    }
+  },
+  {
+    "label": "範囲の候補（ローカルブランチ → 直近のコミット。比較先は今のブランチ（無ければ HEAD）が先頭・比較元と同じコミットは出さない）と分岐の判定（どちらも祖先でないときだけ分岐）",
+    "input": {
+      "scenario": "range-candidates"
+    },
+    "expected": {
+      "base": [
+        "branch:feature:c4 on feature",
+        "branch:main*:c3",
+        "branch:stale:c1",
+        "commit:c3:c3",
+        "commit:c2:c2",
+        "commit:c1:c1"
+      ],
+      "head": [
+        "branch:main*:c3",
+        "branch:feature:c4 on feature",
+        "branch:stale:c1",
+        "commit:c3:c3",
+        "commit:c2:c2",
+        "commit:c1:c1"
+      ],
+      "headExcludingMain": [
+        "branch:feature:c4 on feature",
+        "branch:stale:c1",
+        "commit:c2:c2",
+        "commit:c1:c1"
+      ],
+      "headDetached": [
+        "head:HEAD*:c3",
+        "branch:feature:c4 on feature",
+        "branch:main:c3",
+        "branch:stale:c1",
+        "commit:c3:c3",
+        "commit:c2:c2",
+        "commit:c1:c1"
+      ],
+      "commitRevsAreShort": true,
+      "limit": 2,
+      "mainFeatureDiverged": true,
+      "staleMainDiverged": false,
+      "mainStaleDiverged": false,
+      "staleIsAncestorOfMain": true,
+      "mainIsAncestorOfStale": false
     }
   },
   {

@@ -3,31 +3,92 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { log, logError } from './logger';
 import { carryCanvasFilters, carryEvidence, carryWindowNotes } from './reanalysis';
-import { ChangeSetTarget, getRepoRoot, parseChangeSetTarget, parseLiveArg, showCommitHashInput, snapshotsDiffer, snapshotWorktree } from './gitUtils';
+import {
+    ChangeSetTarget, RangeRevSource, getRepoRoot, isDiverged, listRangeRevSource, parseChangeSetTarget, parseLiveArg, rangeRevCandidates, resolveCommit,
+    showCommitHashInput, snapshotsDiffer, snapshotWorktree
+} from './gitUtils';
 import {
     ClientsideAnalysis, ClientsideChangeSetResult, ClientsideRequestFile, JavaChangeSetRequestFile, JavaChangeSetResult,
     GenerateChangeSetResult, clientsideSeedKey, generateChangeSetCanvas
 } from './changeSet';
 
-/** 表示用の対象名（コミットは入力どおりの hash、ワークベンチは「ワークベンチ」、ライブは「ライブ」） */
+/** 表示用の対象名（コミットは入力どおりの hash、ワークベンチは「ワークベンチ」、範囲は入力どおりの `A..B`、ライブは「ライブ」） */
 function targetLabel(target: ChangeSetTarget): string {
     if (target.kind === 'workbench') return 'ワークベンチ';
     if (target.kind === 'live') return 'ライブ';
+    if (target.kind === 'range') return `${target.base}${target.threeDot ? '...' : '..'}${target.head}`;
     return target.commit;
 }
 
+type RevPickItem = vscode.QuickPickItem & { rev?: string; hash?: string; typed?: boolean };
+
+/** 候補にない rev（タグ・リモートブランチ・古いコミット等）の入力欄。解決できない rev は入力欄で知らせる */
+async function showRevInput(repoRoot: string, prompt: string): Promise<{ rev: string; hash: string } | undefined> {
+    const text = await vscode.window.showInputBox({
+        prompt,
+        placeHolder: '例: v1.0.0 / origin/main / 7d0b453',
+        validateInput: async (value) => {
+            if (!value || !value.trim()) return 'ブランチ名・タグ・コミットハッシュを入力してください';
+            try { await resolveCommit(repoRoot, value); return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+        }
+    });
+    if (!text || !text.trim()) return undefined;
+    return { rev: text.trim(), hash: await resolveCommit(repoRoot, text) };
+}
+
+/** 比較元 / 比較先を QuickPick で選ぶ（ローカルブランチ＋直近のコミット。末尾の「入力する…」で任意の rev） */
+async function pickRangeRev(repoRoot: string, source: RangeRevSource, side: 'base' | 'head', excludeHash?: string): Promise<{ rev: string; hash: string } | undefined> {
+    const title = side === 'base' ? '比較元（base）' : '比較先（head）';
+    const items: RevPickItem[] = rangeRevCandidates(source, side, excludeHash).map(c => ({
+        label: c.kind === 'commit' ? `${c.rev}  ${c.subject}` : `🌿 ${c.rev}`,
+        description: c.kind === 'commit' ? c.date : [c.current ? (c.kind === 'head' ? '● 今のコミット' : '● 今のブランチ') : '', c.subject].filter(Boolean).join('  '),
+        rev: c.rev,
+        hash: c.hash,
+    }));
+    items.push({ label: '✏️ 入力する…', description: 'タグ・リモートブランチ・ほかのコミット', typed: true });
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: `範囲: ${title}を選んでください` });
+    if (!picked) return undefined;
+    if (picked.typed) return showRevInput(repoRoot, `範囲: ${title}（ブランチ名・タグ・コミットハッシュ）`);
+    return { rev: picked.rev!, hash: picked.hash! };
+}
+
 /**
- * 対象を訊く。既存の差分表示（「📝 コミット変更」「📄 ワークベンチ」）と同じ 2 択で、
- * コミットはその入力欄（showCommitHashInput）で hash を受ける
+ * 範囲を選ぶ: 比較元 → 比較先（比較元と同じコミットは出さない）→ 分岐しているときだけ A...B（分岐点から）か A..B（直接比較）か。
+ * 片方がもう片方の祖先なら訊かずに A..B（比較元が祖先なら 2 つは同じ差、比較先が祖先なら A...B は空）
  */
-async function askChangeSetTarget(): Promise<ChangeSetTarget | undefined> {
-    const items: (vscode.QuickPickItem & { kind2: 'commit' | 'workbench' })[] = [
+async function askRange(repoRoot: string): Promise<ChangeSetTarget | undefined> {
+    const source = await listRangeRevSource(repoRoot);
+    const base = await pickRangeRev(repoRoot, source, 'base');
+    if (!base) return undefined;
+    const head = await pickRangeRev(repoRoot, source, 'head', base.hash);
+    if (!head) return undefined;
+    let threeDot = false;
+    if (await isDiverged(repoRoot, base.hash, head.hash)) {
+        const items: (vscode.QuickPickItem & { threeDot: boolean })[] = [
+            { label: `分岐点から（${base.rev}...${head.rev}。PR と同じ）`, description: `merge-base から ${head.rev} の変更`, threeDot: true },
+            { label: `直接比較（${base.rev}..${head.rev}）`, description: `git diff ${base.rev} ${head.rev}`, threeDot: false },
+        ];
+        const picked = await vscode.window.showQuickPick(items, { placeHolder: `範囲: ${base.rev} と ${head.rev} は分岐しています。どう比べますか` });
+        if (!picked) return undefined;
+        threeDot = picked.threeDot;
+    }
+    return { kind: 'range', base: base.rev, head: head.rev, threeDot };
+}
+
+/**
+ * 対象を訊く。既存の差分表示（「📝 コミット変更」「📄 ワークベンチ」）と同じ 2 択に範囲を足した 3 択で、
+ * コミットはその入力欄（showCommitHashInput）で hash を、範囲は比較元・比較先を QuickPick で選ぶ（askRange）
+ */
+async function askChangeSetTarget(repoRoot: string): Promise<ChangeSetTarget | undefined> {
+    const items: (vscode.QuickPickItem & { kind2: 'commit' | 'workbench' | 'range' })[] = [
         { label: '📝 コミット', description: 'コミットハッシュを入力（そのコミットの変更）', kind2: 'commit' },
         { label: '📄 ワークベンチ', description: '未コミットの変更（git diff HEAD）', kind2: 'workbench' },
+        { label: '🔀 範囲', description: '2 つのコミット / ブランチを比べる（比較元と比較先を選ぶ）', kind2: 'range' },
     ];
     const picked = await vscode.window.showQuickPick(items, { placeHolder: '変更集合キャンバス: どの変更を見ますか' });
     if (!picked) return undefined;
     if (picked.kind2 === 'workbench') return { kind: 'workbench' };
+    if (picked.kind2 === 'range') return askRange(repoRoot);
     const hash = await showCommitHashInput();
     return hash ? { kind: 'commit', commit: hash } : undefined;
 }
@@ -140,9 +201,9 @@ function changeSetCounts(generated: GenerateChangeSetResult) {
 }
 
 /**
- * callcanvas.openChangeSet: コミット・ワークベンチ・ライブの変更を 1 枚のキャンバスにして Viewer で開く。
- * 保存先は <リポジトリ>/build/call-hierarchy-output/callcanvas_changeset_<hash 先頭 8 文字 | workbench | live_<base 先頭 8 文字>>.json。
- * targetArg（executeCommand の引数。hash か `workbench` か `live` / `live:<base>`）があれば訊かずにそれを使う
+ * callcanvas.openChangeSet: コミット・ワークベンチ・範囲・ライブの変更を 1 枚のキャンバスにして Viewer で開く。
+ * 保存先は <リポジトリ>/build/call-hierarchy-output/callcanvas_changeset_<hash 先頭 8 文字 | workbench | <base 先頭 8 文字>_<head 先頭 8 文字> | live_<base 先頭 8 文字>>.json。
+ * targetArg（executeCommand の引数。hash か `workbench` か `A..B` / `A...B` か `live` / `live:<base>`）があれば訊かずにそれを使う
  * （nvim ホストの `callcanvas changeset <hash>`）。ライブは引数でだけ始める（作り直しと取り込みは nvim ホストが持つ）。
  * ライブは変更が 0 ファイルでもキャンバスを開く（これから AI が変更していくのを追う起点のため）。
  */
@@ -170,7 +231,7 @@ export async function openChangeSet(openViewer: (jsonPath: vscode.Uri) => Promis
             const head = await snapshotWorktree(repoRoot);
             target = { kind: 'live', base: live.base || head, head };
         } else {
-            target = arg ? parseChangeSetTarget(arg) : await askChangeSetTarget();
+            target = arg ? parseChangeSetTarget(arg) : await askChangeSetTarget(repoRoot);
         }
     } catch (e) {
         vscode.window.showErrorMessage(`変更集合の対象が不正です: ${e instanceof Error ? e.message : e}`);
@@ -198,7 +259,7 @@ export async function openChangeSet(openViewer: (jsonPath: vscode.Uri) => Promis
         // 既存の差分表示と同じ言い方（ワークベンチは getWorkbenchChanges の「ワークベンチの変更: N ファイル」）
         vscode.window.showInformationMessage(target.kind === 'workbench'
             ? 'ワークベンチの変更: 0 ファイル'
-            : `コミット ${text} の変更: 0 ファイル`);
+            : target.kind === 'range' ? `範囲 ${text} の変更: 0 ファイル` : `コミット ${text} の変更: 0 ファイル`);
         return;
     }
     if (generated.javaError) {

@@ -164,7 +164,11 @@ function currentComments(win) {
 function canvasKind(data) {
     const changeSet = data.metadata && data.metadata.changeSet;
     if (changeSet) {
-        return changeSet.kind === 'workbench' ? 'changeSet:workbench' : `changeSet:${String(changeSet.commit || '').slice(0, 8)}`;
+        if (changeSet.kind === 'workbench') return 'changeSet:workbench';
+        if (changeSet.kind === 'range') {
+            return `changeSet:${String(changeSet.base || '').slice(0, 8)}${changeSet.threeDot ? '...' : '..'}${String(changeSet.head || '').slice(0, 8)}`;
+        }
+        return `changeSet:${String(changeSet.commit || '').slice(0, 8)}`;
     }
     return 'callHierarchy';
 }

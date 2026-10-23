@@ -16,7 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 
 const { CallCanvasHost, detectProjectRoot } = require('../src/host');
 const { createChangeSetFixture } = require('./changeset-fixture');
@@ -294,8 +294,9 @@ async function testNextLevel(label, file, line) {
 /**
  * `callcanvas.openChangeSet` (what `callcanvas changeset` / :CallCanvasChangeSet run)
  * with a canvas already open in the browser: without an argument the browser is asked
- * the same two things as the diff display (commit / workbench), then the hash in the
- * same input box; with a hash nothing is asked.
+ * the same two things as the diff display (commit / workbench) plus a range, then the
+ * hash in the same input box; with a hash nothing is asked. A range is picked: the base,
+ * the head, then `...` / `..` only when they have diverged.
  * The anchor is the repository directory, as from Neovim with no buffer.
  */
 async function testChangeSet() {
@@ -330,8 +331,9 @@ async function testChangeSet() {
         const ui = await stream.expect(mark, e => e.kind === 'ui' && e.type === 'pick', 20000);
         const items = ui ? ui.payload.items : [];
         const index = items.findIndex(item => /コミット/.test(item.label));
-        check('without an argument the browser is asked: commit or workbench',
-            !!ui && items.length === 2 && index >= 0 && items.some(item => /ワークベンチ/.test(item.label)),
+        check('without an argument the browser is asked: commit, workbench or range',
+            !!ui && items.length === 3 && index >= 0 && items.some(item => /ワークベンチ/.test(item.label))
+            && items.some(item => /範囲/.test(item.label)),
             ui ? items.map(i => i.label).join(',') : 'no pick');
         let input = null;
         if (ui) {
@@ -363,6 +365,68 @@ async function testChangeSet() {
 
         const page = await get(base, `/c/${direct.canvasId}?t=${token}`);
         check('/c/<id> serves the change set canvas', page.includes('changeSetProbe'));
+
+        // 🔀 範囲: the base and the head are picked (local branches + the recent commits; the head
+        // leaves out the base's commit), then — only when they have diverged — `...` or `..`.
+        // A `feature` branch forks from the first commit (a temporary index: the working tree stays).
+        const git = (args, env) => execFileSync('git', args, { cwd: fixture.repo, encoding: 'utf8', env: { ...process.env, ...(env || {}) } }).trim();
+        const branch = git(['branch', '--show-current']);
+        const root = git(['rev-parse', '--short', 'HEAD^']);
+        const tmpIndex = path.join(fixture.workDir, 'feature.index');
+        git(['read-tree', 'HEAD^'], { GIT_INDEX_FILE: tmpIndex });
+        const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: fixture.repo, input: 'feature notes\n', encoding: 'utf8' }).trim();
+        git(['update-index', '--add', '--cacheinfo', `100644,${blob},docs/feature-notes.txt`], { GIT_INDEX_FILE: tmpIndex });
+        const tree = git(['write-tree'], { GIT_INDEX_FILE: tmpIndex });
+        git(['branch', 'feature', git(['commit-tree', '-p', 'HEAD^', '-m', 'feature notes', tree])]);
+        // The browser shows the canvas opened last: its tab is the one asked.
+        const pickRange = async (canvasId, answers) => {
+            const tab = new EventStream(base, token, canvasId);
+            await wait(400);
+            const asked = [];
+            let at = tab.mark;
+            const running = run([]);
+            try {
+                for (const answer of ['範囲', ...answers]) {
+                    const ui = await tab.expect(at, e => e.kind === 'ui' && e.type === 'pick', 20000);
+                    if (!ui) break;
+                    asked.push(ui.payload);
+                    at = tab.mark;
+                    const value = ui.payload.items.findIndex(item => item.label.includes(answer));
+                    await post(base, token, '/api/ui-reply', { id: ui.id, value: value >= 0 ? value : undefined });
+                }
+                return { asked, result: await running };
+            } finally {
+                tab.close();
+            }
+        };
+        const labels = (payload) => (payload ? payload.items.map(item => item.label) : []);
+
+        const forked = await pickRange(direct.canvasId, [`🌿 ${branch}`, '🌿 feature', '分岐点から']);
+        const [, baseAsk, headAsk, howAsk] = forked.asked;
+        check('range: the base offers the local branches (current one marked), the recent commits and typing a rev',
+            !!baseAsk && labels(baseAsk).includes('🌿 feature') && baseAsk.items.some(i => i.label === `🌿 ${branch}` && /今のブランチ/.test(i.description))
+            && labels(baseAsk).some(l => l.startsWith(`${root}  base`)) && labels(baseAsk).slice(-1)[0] === '✏️ 入力する…',
+            JSON.stringify(baseAsk ? baseAsk.items : forked).slice(0, 300));
+        check('range: the head leaves out the base\'s commit',
+            !!headAsk && labels(headAsk)[0] === '🌿 feature' && !labels(headAsk).includes(`🌿 ${branch}`) && !labels(headAsk).some(l => l.startsWith(fixture.commit)),
+            labels(headAsk).join(','));
+        check('range: diverged, so asked from the fork point (first) or directly',
+            !!howAsk && /^分岐点から（.*\.\.\.feature。PR と同じ）$/.test(labels(howAsk)[0]) && /^直接比較（.*\.\.feature）$/.test(labels(howAsk)[1]),
+            labels(howAsk).join(','));
+        const forkedCs = canvasOf(forked.result).metadata?.changeSet || {};
+        check('range: A...B opens a range canvas from merge-base',
+            forked.result.ok && forkedCs.kind === 'range' && forkedCs.threeDot === true && forkedCs.base === git(['rev-parse', 'HEAD^'])
+            && forkedCs.head === git(['rev-parse', 'feature']),
+            JSON.stringify(forkedCs).slice(0, 300));
+
+        const linear = await pickRange(forked.result.canvasId, [`${root}  base`, `🌿 ${branch}`, '分岐点から']);
+        check('range: an ancestor as the base is not asked ... or ..',
+            linear.asked.length === 3 && labels(linear.asked[2])[0] === `🌿 ${branch}`,
+            linear.asked.map(a => a.placeHolder).join(' / '));
+        const linearCs = canvasOf(linear.result).metadata?.changeSet || {};
+        check('range: A..B opens the range canvas',
+            linear.result.ok && linearCs.kind === 'range' && !linearCs.threeDot && linearCs.head === git(['rev-parse', 'HEAD']),
+            JSON.stringify(linearCs).slice(0, 300));
     } finally {
         if (ctx) {
             ctx.stream.close();

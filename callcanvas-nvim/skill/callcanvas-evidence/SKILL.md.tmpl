@@ -94,7 +94,9 @@ Captions say what the screen proves. Never fake, edit or reuse screenshots.
 
 ## Steps
 
-1. **Decide which change the canvas shows.** A commit (`changeset <hash>`) or the uncommitted changes
+1. **Decide which change the canvas shows.** A commit (`changeset <hash>`), a range (`changeset <A>..<B>`,
+   or `changeset main...feature` for a branch's own changes — with `<B>` checked out, so the canvas shows
+   the code the e2e runs) or the uncommitted changes
    (`changeset workbench` = `git diff HEAD`: tracked files only — new files you created are missing
    until they are committed or added). Do not commit unless the user lets you; when new files would be
    missing, tell the user and ask.

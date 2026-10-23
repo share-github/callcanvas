@@ -426,6 +426,7 @@ LUA
     FIRST="$(sed -n 1p <<<"$OFFERED")"
     SECOND="$(sed -n 2p <<<"$OFFERED")"
     THIRD="$(sed -n 3p <<<"$OFFERED")"
+    FOURTH="$(sed -n 4p <<<"$OFFERED")"
     if [[ "$FIRST" == "ライブ（今からの変更を追う）" ]]; then
         ok "the list starts with live, following the changes from now on ($FIRST)"
     else
@@ -436,15 +437,15 @@ LUA
     else
         bad "second item: '$SECOND'"
     fi
-    if [[ "$THIRD" == "直前のコミット  $CS_COMMIT  $CS_SUBJECT  ("*")" ]]; then
-        ok "then the last commit, readable ($THIRD)"
+    if [[ "$THIRD" == "範囲を選ぶ…（2 つのコミット / ブランチを比べる）" ]]; then
+        ok "then picking a range, without typing A..B ($THIRD)"
     else
         bad "third item: '$THIRD'"
     fi
-    if [[ "$OFFERED" != *".."* && "$OFFERED" != *"範囲"* ]]; then
-        ok "no range items are offered"
+    if [[ "$FOURTH" == "直前のコミット  $CS_COMMIT  $CS_SUBJECT  ("*")" ]]; then
+        ok "then the last commit, readable ($FOURTH)"
     else
-        bad "range items offered: $OFFERED"
+        bad "fourth item: '$FOURTH'"
     fi
 
     CS_SESSION=""
@@ -509,6 +510,117 @@ LUA
         ok "one uncommitted file shows as 1 ($DIRTY)"
     else
         bad "workbench item with one change: '$DIRTY'"
+    fi
+
+    # A range is picked in Neovim too: 範囲を選ぶ… -> the base -> the head -> (only when
+    # they have diverged) from the fork point or directly. The stub answers each
+    # vim.ui.select with the first item matching the next pattern of _G.cs_answers and
+    # records each prompt and what it offered. A `feature` branch forks from the first
+    # commit (written with a temporary index: the working tree and the buffer stay).
+    step ":CallCanvasChangeSet -> 範囲を選ぶ… -> base -> head -> 分岐点から (A...B)"
+    CS_BRANCH="$(git -C "$CS_REPO" branch --show-current)"
+    CS_ROOT="$(git -C "$CS_REPO" rev-parse --short HEAD^)"
+    FEATURE_INDEX="$WORK/feature.index"
+    GIT_INDEX_FILE="$FEATURE_INDEX" git -C "$CS_REPO" read-tree HEAD^
+    BLOB="$(printf 'feature notes\n' | git -C "$CS_REPO" hash-object -w --stdin)"
+    GIT_INDEX_FILE="$FEATURE_INDEX" git -C "$CS_REPO" update-index --add --cacheinfo "100644,$BLOB,docs/feature-notes.txt"
+    FEATURE_TREE="$(GIT_INDEX_FILE="$FEATURE_INDEX" git -C "$CS_REPO" write-tree)"
+    FEATURE_COMMIT="$(git -C "$CS_REPO" commit-tree -p HEAD^ -m 'feature notes' "$FEATURE_TREE")"
+    git -C "$CS_REPO" branch feature "$FEATURE_COMMIT"
+    rm -f "$FEATURE_INDEX"
+
+    cat >"$WORK/cs-range-stub.lua" <<'LUA'
+_G.cs_prompts, _G.cs_lists, _G.cs_notes = {}, {}, {}
+vim.ui.select = function(items, opts, on_choice)
+  table.insert(_G.cs_prompts, opts.prompt)
+  table.insert(_G.cs_lists, table.concat(vim.tbl_map(function(item) return opts.format_item(item) end, items), '\n'))
+  local want = table.remove(_G.cs_answers, 1)
+  for _, item in ipairs(items) do
+    if want and opts.format_item(item):find(want, 1, true) then
+      return on_choice(item)
+    end
+  end
+  on_choice(nil)
+end
+return 1
+LUA
+    nvim --server "$SOCK" --remote-expr "luaeval('loadfile(_A)()', '$WORK/cs-range-stub.lua')" >/dev/null
+    nvim --server "$SOCK" --remote-expr "luaeval('(function() _G.cs_answers = _A; return 1 end)()', ['範囲を選ぶ', 'ブランチ $CS_BRANCH（今のブランチ）', 'ブランチ feature', '分岐点から'])" >/dev/null
+    nvim --server "$SOCK" --remote-expr "execute('CallCanvasChangeSet')" >/dev/null
+    # A...B compares from the fork point: the canvas is named after merge-base (the first commit) and B.
+    CS_SHORT_BRANCH="$(git -C "$CS_REPO" rev-parse --short "$CS_BRANCH")"
+    CS_SHORT_FEATURE="$(git -C "$CS_REPO" rev-parse --short feature)"
+    CS_SHORT_ROOT="$(git -C "$CS_REPO" rev-parse --short "$CS_ROOT")"
+    CS_SESSION=""
+    for _ in $(seq 1 300); do
+        CS_SESSION="$(nvim --server "$SOCK" --remote-expr \
+            "luaeval('vim.json.encode(require(\"callcanvas\").session())')" 2>/dev/null)"
+        [[ "$CS_SESSION" == *"変更集合 $CS_SHORT_ROOT...$CS_SHORT_FEATURE"* ]] && break
+        sleep 1
+    done
+    PROMPTS="$(nvim --server "$SOCK" --remote-expr "luaeval('table.concat(_G.cs_prompts, \"\\n\")')" 2>/dev/null)"
+    BASE_LIST="$(nvim --server "$SOCK" --remote-expr "luaeval('_G.cs_lists[2] or \"\"')" 2>/dev/null)"
+    HEAD_LIST="$(nvim --server "$SOCK" --remote-expr "luaeval('_G.cs_lists[3] or \"\"')" 2>/dev/null)"
+    HOW_LIST="$(nvim --server "$SOCK" --remote-expr "luaeval('_G.cs_lists[4] or \"\"')" 2>/dev/null)"
+    if [[ "$(sed -n 2p <<<"$PROMPTS")" == "範囲: 比較元（base）" && "$(sed -n 3p <<<"$PROMPTS")" == "範囲: 比較先（head）"* \
+        && "$(sed -n 4p <<<"$PROMPTS")" == *"分岐しています"* ]]; then
+        ok "asked in turn: the base, the head, then how (they have diverged)"
+    else
+        bad "prompts: $PROMPTS"
+    fi
+    if [[ "$BASE_LIST" == *"ブランチ feature"* && "$BASE_LIST" == *"ブランチ $CS_BRANCH（今のブランチ）"* \
+        && "$BASE_LIST" == *"$CS_COMMIT  $CS_SUBJECT  ("* && "$BASE_LIST" == *"$CS_ROOT  base  ("* ]]; then
+        ok "the base is one of the local branches (the current one marked) or the recent commits"
+    else
+        bad "base candidates: $BASE_LIST"
+    fi
+    # The base's commit (the current branch's tip, $CS_COMMIT) is not offered as the head.
+    if [[ "$(sed -n 1p <<<"$HEAD_LIST")" == "ブランチ feature"* && "$HEAD_LIST" != *"$CS_BRANCH"* && "$HEAD_LIST" != *"$CS_COMMIT"* ]]; then
+        ok "the head leaves out what points at the base's commit"
+    else
+        bad "head candidates: $HEAD_LIST"
+    fi
+    if [[ "$(sed -n 1p <<<"$HOW_LIST")" == "分岐点から（$CS_BRANCH...feature。PR と同じ）" && "$(sed -n 2p <<<"$HOW_LIST")" == "直接比較（$CS_BRANCH..feature）" ]]; then
+        ok "from the fork point first, then directly ($(tr '\n' '/' <<<"$HOW_LIST"))"
+    else
+        bad "how candidates: $HOW_LIST"
+    fi
+    CS_TITLE="$(node -e "console.log(JSON.parse(process.argv[1]).title || '')" "$CS_SESSION" 2>/dev/null)"
+    NOTES="$(nvim --server "$SOCK" --remote-expr "luaeval('table.concat(_G.cs_notes, \"\\n\")')" 2>/dev/null)"
+    if [[ "$CS_TITLE" == "変更集合 $CS_SHORT_ROOT...$CS_SHORT_FEATURE" ]] \
+        && ls "$CS_REPO/build/call-hierarchy-output/callcanvas_changeset_${CS_SHORT_ROOT:0:7}"*"_${CS_SHORT_FEATURE:0:7}"*.json >/dev/null 2>&1; then
+        ok "$CS_BRANCH...feature went to the CLI and opened the range canvas ($CS_TITLE)"
+    else
+        bad "range canvas: title '$CS_TITLE', notes: $NOTES"
+    fi
+
+    step ":CallCanvasChangeSet -> 範囲を選ぶ… -> an ancestor as the base -> no third question (A..B)"
+    nvim --server "$SOCK" --remote-expr "luaeval('loadfile(_A)()', '$WORK/cs-range-stub.lua')" >/dev/null
+    nvim --server "$SOCK" --remote-expr "luaeval('(function() _G.cs_answers = _A; return 1 end)()', ['範囲を選ぶ', '$CS_ROOT  base', 'ブランチ $CS_BRANCH（今のブランチ）', '分岐点から'])" >/dev/null
+    nvim --server "$SOCK" --remote-expr "execute('CallCanvasChangeSet')" >/dev/null
+    for _ in $(seq 1 300); do
+        CS_SESSION="$(nvim --server "$SOCK" --remote-expr \
+            "luaeval('vim.json.encode(require(\"callcanvas\").session())')" 2>/dev/null)"
+        [[ "$CS_SESSION" == *"変更集合 $CS_SHORT_ROOT..$CS_SHORT_BRANCH\""* ]] && break
+        sleep 1
+    done
+    PROMPTS="$(nvim --server "$SOCK" --remote-expr "luaeval('table.concat(_G.cs_prompts, \"\\n\")')" 2>/dev/null)"
+    HEAD_LIST="$(nvim --server "$SOCK" --remote-expr "luaeval('_G.cs_lists[3] or \"\"')" 2>/dev/null)"
+    CS_TITLE="$(node -e "console.log(JSON.parse(process.argv[1]).title || '')" "$CS_SESSION" 2>/dev/null)"
+    if [[ "$(wc -l <<<"$PROMPTS")" -eq 3 ]]; then
+        ok "the base is an ancestor of the head: two questions, not three"
+    else
+        bad "prompts: $PROMPTS"
+    fi
+    if [[ "$(sed -n 1p <<<"$HEAD_LIST")" == "ブランチ $CS_BRANCH（今のブランチ）"* ]]; then
+        ok "the head starts with the current branch"
+    else
+        bad "head candidates: $HEAD_LIST"
+    fi
+    if [[ "$CS_TITLE" == "変更集合 $CS_SHORT_ROOT..$CS_SHORT_BRANCH" ]]; then
+        ok "$CS_ROOT..$CS_BRANCH went to the CLI and opened the range canvas ($CS_TITLE)"
+    else
+        bad "range canvas: title '$CS_TITLE'"
     fi
 fi
 

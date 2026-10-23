@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { resolveMethodAtCursor, resolveClassAtCursor, resolveClassAtCursorOrNextLines } from './methodResolver';
-import { analyzeCallHierarchy, analyzeCallHierarchyForClass, setOutputChannel, resolveClasspathForModules } from './analyzer';
+import { analyzeCallHierarchy, analyzeCallHierarchyForClass, setOutputChannel, resolveClasspathForModules, javaRuntimeError } from './analyzer';
 import { renderAsMarkdown } from './outputRenderer';
 import { findMultiModuleRoot, findSubModules } from './moduleDiscovery';
 
@@ -671,10 +671,14 @@ export function activate(context: vscode.ExtensionContext) {
                 }
 
                 if (code !== 0) {
+                    const runtimeError = javaRuntimeError(stderrBuf);
                     outputChannel.appendLine('[Auto-Index] Process exited with code ' + code);
+                    if (runtimeError) {
+                        outputChannel.appendLine('[Auto-Index] ' + runtimeError);
+                    }
                     outputChannel.appendLine('[Auto-Index] Failed after ' + elapsed + 'ms');
                     if (!silent) {
-                        vscode.window.showWarningMessage('Background index build failed. See output for details.');
+                        vscode.window.showWarningMessage(runtimeError || 'Background index build failed. See output for details.');
                     }
                     resolve(false);
                 } else {
@@ -735,6 +739,10 @@ export function activate(context: vscode.ExtensionContext) {
                 } else {
                     if (stderr) {
                         outputChannel.appendLine('[resolve-from-index] Failed: ' + stderr);
+                        const runtimeError = javaRuntimeError(stderr);
+                        if (runtimeError) {
+                            outputChannel.appendLine('[resolve-from-index] ' + runtimeError);
+                        }
                         if (stderr.includes('No method found at')) {
                             outputChannel.appendLine('[resolve-from-index] Hint: This line has no method (e.g. annotation or class line). Place cursor on a method name (e.g. getAll, create) or use class-level export from the class declaration line.');
                         }
@@ -1407,7 +1415,8 @@ export function activate(context: vscode.ExtensionContext) {
                 if (run.code !== 0) {
                     const errors = run.stderr.split('\n').filter(l => l.startsWith('[ERROR]'))
                         .map(l => l.substring('[ERROR]'.length).trim());
-                    const error = errors.length > 0 ? errors.join('\n') : (run.stderr.trim() || `Analyzer exited with code ${run.code}`);
+                    const error = javaRuntimeError(run.stderr)
+                        || (errors.length > 0 ? errors.join('\n') : (run.stderr.trim() || `Analyzer exited with code ${run.code}`));
                     outputChannel.appendLine(`[API] analyzeChangeSet failed: ${error}`);
                     return { success: false, error, unindexedFiles };
                 }
@@ -1665,11 +1674,15 @@ export function activate(context: vscode.ExtensionContext) {
                                 }
 
                                 if (code !== 0) {
+                                    const runtimeError = javaRuntimeError(stderrBuf);
                                     outputChannel.appendLine('Process exited with code ' + code);
+                                    if (runtimeError) {
+                                        outputChannel.appendLine(runtimeError);
+                                    }
                                     outputChannel.appendLine('Failed after ' + elapsed + 'ms');
                                     outputChannel.show(true);
-                                    vscode.window.showErrorMessage('Failed to build call index. Check output for details.');
-                                    reject(new Error(`Process exited with code ${code}`));
+                                    vscode.window.showErrorMessage(runtimeError || 'Failed to build call index. Check output for details.');
+                                    reject(new Error(runtimeError || `Process exited with code ${code}`));
                                 } else {
                                     outputChannel.appendLine('Index built successfully in ' + elapsed + 'ms');
                                     vscode.window.showInformationMessage('Call index built successfully!');

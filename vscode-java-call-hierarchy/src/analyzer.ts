@@ -8,6 +8,16 @@ import { findMultiModuleRoot, findSubModules } from './moduleDiscovery';
 // 出力チャンネル（デバッグ出力用）
 let outputChannel: vscode.OutputChannel | null = null;
 
+/** The analyzer JAR is built for Java 25; an older java fails to load it with UnsupportedClassVersionError. */
+export const JAVA_RUNTIME_REQUIRED_MESSAGE =
+    'The analyzer requires Java 25 or higher, but the java used is older. '
+    + 'Set javaCallHierarchy.javaPath to the java executable of a JDK 25 (e.g. <JDK 25>/bin/java).';
+
+/** The message to show when the analyzer could not start on the java used, or undefined. */
+export function javaRuntimeError(stderr: string): string | undefined {
+    return stderr.includes('UnsupportedClassVersionError') ? JAVA_RUNTIME_REQUIRED_MESSAGE : undefined;
+}
+
 export function setOutputChannel(channel: vscode.OutputChannel): void {
     outputChannel = channel;
 }
@@ -1219,8 +1229,8 @@ function executeJar(javaExe: string, args: string[], cwd: string, debug: boolean
             } else {
                 // Check for common errors
                 let errorMessage: string;
-                if (stderr.includes('UnsupportedClassVersionError')) {
-                    errorMessage = 'Java 21 or higher is required';
+                if (javaRuntimeError(stderr)) {
+                    errorMessage = JAVA_RUNTIME_REQUIRED_MESSAGE;
                 } else if (stderr.includes('root not found')) {
                     errorMessage = 'Method not found. Check the method signature.';
                 } else if (stderr.includes('unknown tree')) {
@@ -1240,7 +1250,7 @@ function executeJar(javaExe: string, args: string[], cwd: string, debug: boolean
 
         process.on('error', (err) => {
             if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-                reject(new Error(`Java not found. Please install Java 21+ or set javaCallHierarchy.javaPath`));
+                reject(new Error(`Java not found. Please install Java 25+ or set javaCallHierarchy.javaPath`));
             } else {
                 reject(err);
             }

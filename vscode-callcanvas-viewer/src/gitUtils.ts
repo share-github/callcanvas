@@ -219,6 +219,7 @@ export async function showCommitHashInput(): Promise<string | undefined> {
  * 変更集合の対象。既存の差分表示（「📝 コミット変更」「📄 ワークベンチ」）と同じ 2 種:
  * commit = そのコミットの変更（第 1 親との差 C^1..C。ルートコミットは空ツリーとの差）、
  * workbench = 未コミットの変更（git diff HEAD = 作業ツリー＋ステージと HEAD の差。追跡ファイルのみ）。
+ * range = 範囲（git と同じ書式。`A..B` = git diff A B、`A...B` = git diff A...B（base は merge-base(A, B)）。片側が空なら HEAD）。
  * live = ライブ（固定の base から、ある時点の作業ツリーのスナップショット head までの差。未追跡ファイルも含む）。
  * base はライブを始めたときに決まって動かない（起動時点の作業ツリーのスナップショット、または切り替え元の変更集合の base）。
  * head は作り直すたびに撮る（snapshotWorktree）
@@ -226,6 +227,7 @@ export async function showCommitHashInput(): Promise<string | undefined> {
 export type ChangeSetTarget =
     | { kind: 'commit'; commit: string }
     | { kind: 'workbench' }
+    | { kind: 'range'; base: string; head: string; threeDot: boolean }
     | { kind: 'live'; base: string; head: string };
 
 /** ワークベンチを指す引数（nvim の `:CallCanvasChangeSet workbench`・`callcanvas changeset workbench`） */
@@ -256,6 +258,9 @@ export function parseLiveArg(text: string): LiveStart | null {
  * excludeCallcanvasOutputs（ライブ）: CallCanvas 自身の出力を差分に入れない（AI が `git add -A` でコミットして追跡済みになっていても）
  */
 export type ResolvedChangeSet = { base: string; head: string | null; excludeCallcanvasOutputs?: boolean };
+
+/** 範囲の書式（git と同じ）: `A..B`・`A...B`。片側が空なら HEAD（`A..` = `A..HEAD`、`..B` = `HEAD..B`） */
+const RANGE_PATTERN = /^(.*?)(\.\.\.?)(.*)$/;
 
 export type ChangeStatus = 'added' | 'modified' | 'deleted' | 'renamed';
 
@@ -321,14 +326,22 @@ export async function resolveCommit(cwd: string, rev: string): Promise<string> {
 }
 
 /**
- * 引数の文字列を対象にする。`workbench`（大文字小文字は問わない）はワークベンチ、それ以外はコミット。
- * 範囲（`a..b`・`a..`・`a...b`）は受け付けない（比較したいときは merge commit を作ってそのコミットを指定する）。
+ * 引数の文字列を対象にする。`workbench`（大文字小文字は問わない）はワークベンチ、`..` を含めば範囲（git と同じ書式:
+ * `A..B` = git diff A B、`A...B` = git diff A...B。片側が空なら HEAD）、それ以外はコミット。
  */
 export function parseChangeSetTarget(text: string): ChangeSetTarget {
     const t = (text || '').trim();
     if (!t) throw new Error('コミットハッシュを指定してください');
     if (t.toLowerCase() === WORKBENCH_ARG) return { kind: 'workbench' };
-    if (t.includes('..')) throw new Error(`範囲は指定できません（コミット 1 つか ${WORKBENCH_ARG}）: '${text}'`);
+    const m = t.includes('..') ? RANGE_PATTERN.exec(t) : null;
+    if (m) {
+        const base = m[1].trim() || 'HEAD';
+        const head = m[3].trim() || 'HEAD';
+        if ((!m[1].trim() && !m[3].trim()) || base.includes('..') || head.includes('..')) {
+            throw new Error(`範囲の指定が不正です（A..B か A...B）: '${text}'`);
+        }
+        return { kind: 'range', base, head, threeDot: m[2] === '...' };
+    }
     return { kind: 'commit', commit: t };
 }
 
@@ -388,7 +401,10 @@ export async function resolveLiveBase(cwd: string, base: string): Promise<string
     return full.stdout.toString('utf-8').trim();
 }
 
-/** 対象を hash に解決する。コミットが親を持たない（ルート）なら空ツリーと比べる。ワークベンチは HEAD と作業ツリー */
+/**
+ * 対象を hash に解決する。コミットが親を持たない（ルート）なら空ツリーと比べる。ワークベンチは HEAD と作業ツリー。
+ * 範囲は `A..B` なら A と B、`A...B` なら merge-base(A, B) と B（git diff A...B と同じ。複数あれば git merge-base が返す 1 つ）
+ */
 export async function resolveChangeSetTarget(cwd: string, target: ChangeSetTarget): Promise<ResolvedChangeSet> {
     if (target.kind === 'workbench') {
         return { base: await resolveCommit(cwd, 'HEAD'), head: null };
@@ -396,10 +412,87 @@ export async function resolveChangeSetTarget(cwd: string, target: ChangeSetTarge
     if (target.kind === 'live') {
         return { base: await resolveLiveBase(cwd, target.base), head: await resolveLiveBase(cwd, target.head), excludeCallcanvasOutputs: true };
     }
+    if (target.kind === 'range') {
+        const from = await resolveCommit(cwd, target.base);
+        const head = await resolveCommit(cwd, target.head);
+        if (!target.threeDot) return { base: from, head };
+        const mb = await runGit(cwd, ['merge-base', from, head]);
+        if (mb.code === 1) throw new Error(`'${target.base}' と '${target.head}' に共通の祖先（merge-base）がありません`);
+        if (mb.code !== 0) throw new Error(`git merge-base ${target.base} ${target.head} failed: ${mb.stderr.trim()}`);
+        return { base: mb.stdout.toString('utf-8').trim().split('\n')[0], head };
+    }
     const head = await resolveCommit(cwd, target.commit);
     const parent = await runGit(cwd, ['rev-parse', '--verify', '--quiet', `${head}^1`]);
     const base = parent.code === 0 ? parent.stdout.toString('utf-8').trim() : EMPTY_TREE_HASH;
     return { base, head };
+}
+
+/** 範囲の候補に出す直近のコミットの数（nvim の :CallCanvasChangeSet の一覧と同じ 20 件） */
+export const RANGE_RECENT_COMMIT_COUNT = 20;
+
+/**
+ * 範囲（比較元 / 比較先）の候補 1 つ。rev は範囲に書く名前（ブランチ名・短縮 hash・HEAD）、hash は完全な hash
+ * （base と同じものを比較先から外すのに使う）。current は今のブランチ
+ */
+export type RangeRevCandidate = { kind: 'branch' | 'commit' | 'head'; rev: string; hash: string; subject: string; date: string; current: boolean };
+
+/** 範囲の候補の元: ローカルブランチ（git for-each-ref refs/heads の順）と直近のコミット（git log）。headHash は HEAD の完全な hash */
+export type RangeRevSource = { branches: RangeRevCandidate[]; commits: RangeRevCandidate[]; headHash: string | null };
+
+/** ローカルブランチと直近のコミット（範囲の候補の元）。コミットが無いリポジトリは空 */
+export async function listRangeRevSource(cwd: string, count: number = RANGE_RECENT_COMMIT_COUNT): Promise<RangeRevSource> {
+    const branches: RangeRevCandidate[] = [];
+    const refs = await runGit(cwd, ['for-each-ref', 'refs/heads', '--format=%(HEAD)%09%(refname:short)%09%(objectname)%09%(committerdate:relative)%09%(subject)']);
+    if (refs.code === 0) {
+        for (const line of refs.stdout.toString('utf-8').split('\n')) {
+            const m = /^(.)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t(.*)$/.exec(line);
+            if (m) branches.push({ kind: 'branch', rev: m[2], hash: m[3], date: m[4], subject: m[5], current: m[1] === '*' });
+        }
+    }
+    const commits: RangeRevCandidate[] = [];
+    const log = await runGit(cwd, ['log', `-${count}`, '--no-color', '--format=%h%x09%H%x09%cr%x09%s']);
+    if (log.code === 0) {
+        for (const line of log.stdout.toString('utf-8').split('\n')) {
+            const m = /^([^\t]*)\t([^\t]*)\t([^\t]*)\t(.*)$/.exec(line);
+            if (m) commits.push({ kind: 'commit', rev: m[1], hash: m[2], date: m[3], subject: m[4], current: false });
+        }
+    }
+    const head = await runGit(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+    return { branches, commits, headHash: head.code === 0 ? head.stdout.toString('utf-8').trim() : null };
+}
+
+/**
+ * 範囲の候補の並び（純関数）。base（比較元）はローカルブランチ → 直近のコミット。head（比較先）は先頭が今のブランチ
+ * （ブランチに居なければ HEAD）で、比較元と同じコミット（excludeHash）を指すものは出さない
+ */
+export function rangeRevCandidates(source: RangeRevSource, side: 'base' | 'head', excludeHash?: string): RangeRevCandidate[] {
+    let list: RangeRevCandidate[];
+    if (side === 'base') {
+        list = [...source.branches, ...source.commits];
+    } else {
+        const current = source.branches.filter(b => b.current);
+        const first: RangeRevCandidate[] = current.length > 0 ? current
+            : source.headHash ? [{ kind: 'head', rev: 'HEAD', hash: source.headHash, subject: source.commits.find(c => c.hash === source.headHash)?.subject || '', date: '', current: true }]
+            : [];
+        list = [...first, ...source.branches.filter(b => !b.current), ...source.commits];
+    }
+    return excludeHash ? list.filter(c => c.hash !== excludeHash) : list;
+}
+
+/** a が b の祖先か（a と b が同じコミットも祖先。git merge-base --is-ancestor） */
+export async function isAncestor(cwd: string, a: string, b: string): Promise<boolean> {
+    const r = await runGit(cwd, ['merge-base', '--is-ancestor', a, b]);
+    if (r.code === 0) return true;
+    if (r.code === 1) return false;
+    throw new Error(`git merge-base --is-ancestor ${a} ${b} failed: ${r.stderr.trim()}`);
+}
+
+/**
+ * a と b が分岐しているか（どちらももう片方の祖先でない）。分岐していなければ A..B と A...B を選ぶ意味が無い
+ * （a が祖先なら同じ差、b が祖先なら A...B は空）
+ */
+export async function isDiverged(cwd: string, a: string, b: string): Promise<boolean> {
+    return !(await isAncestor(cwd, a, b)) && !(await isAncestor(cwd, b, a));
 }
 
 /** --name-status -z の出力 → パスごとの状態 */

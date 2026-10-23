@@ -200,9 +200,10 @@ async function testBuildIndexCliFailure() {
  * takes the hash as its argument (no prompt), and the canvas is reachable through
  * the usual multi-canvas routes (/c/<id>, /k/<key>/<id>, status). The canvas is named
  * after the commit, and the answer carries what Neovim shows (files / islands).
+ * A range is written like git's (A..B, A...B from the merge-base, an empty side is HEAD).
  */
 async function testChangeSetCli() {
-    section('callcanvas changeset <hash> | workbench (CLI, directory anchor)');
+    section('callcanvas changeset <hash> | workbench | A..B | A...B (CLI, directory anchor)');
     let fixture;
     try {
         fixture = createChangeSetFixture();
@@ -262,9 +263,67 @@ async function testChangeSetCli() {
         check('... and says so like the diff display (ワークベンチの変更: 0 ファイル)',
             /ワークベンチの変更: 0 ファイル/.test(clean.stderr), clean.stderr.trim());
 
-        const range = await runCli(['changeset', `${fixture.commit}~1..${fixture.commit}`], opts);
-        check('a range is refused (one commit or the workbench)',
-            range.code === 1 && /範囲は指定できません/.test(range.stderr), `code=${range.code} ${range.stderr.trim()}`);
+        // A range, written like git's: A..B = git diff A B, A...B = from merge-base(A, B), an empty side is HEAD.
+        const git = (...args) => execFileSync('git', args, { cwd: fixture.repo, encoding: 'utf8' }).trim();
+        const full = (rev) => git('rev-parse', rev);
+        const short = (rev) => git('rev-parse', '--short', rev);
+        const openRange = async (spec) => {
+            const r = await runCli(['changeset', spec, '--json'], opts);
+            let answer = {};
+            try { answer = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* checked by the caller */ }
+            return { r, answer };
+        };
+        const savedCanvas = (base, head) => {
+            const file = path.join(outDir, `callcanvas_changeset_${base.slice(0, 8)}_${head.slice(0, 8)}.json`);
+            return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+        };
+        const twoDot = `${fixture.commit}~1..${fixture.commit}`;
+        const [rangeBase, rangeHead] = [full(`${fixture.commit}~1`), full(fixture.commit)];
+        const ranged = await openRange(twoDot);
+        check('A..B opens a change set canvas', ranged.r.code === 0 && !!ranged.answer.canvasId,
+            `code=${ranged.r.code} ${ranged.r.stderr.trim()}`);
+        const rangeCanvas = savedCanvas(rangeBase, rangeHead);
+        const rangeMeta = (rangeCanvas && rangeCanvas.metadata && rangeCanvas.metadata.changeSet) || {};
+        check('... saved as callcanvas_changeset_<base 8>_<head 8>.json with kind "range", base = A, head = commit = B',
+            rangeMeta.kind === 'range' && rangeMeta.base === rangeBase && rangeMeta.head === rangeHead
+            && rangeMeta.commit === rangeHead && rangeMeta.threeDot === undefined,
+            JSON.stringify({ kind: rangeMeta.kind, base: rangeMeta.base, head: rangeMeta.head, commit: rangeMeta.commit }));
+        const gitFiles = git('diff', '--name-only', `${fixture.commit}~1`, fixture.commit).split('\n').filter(Boolean);
+        check('... has the files of git diff --name-only A B',
+            (rangeMeta.files || []).length === gitFiles.length && gitFiles.length > 0, `${(rangeMeta.files || []).length} vs ${gitFiles.length}`);
+        check('... is named "変更集合 <base>..<head>" and the answer says it is a range',
+            ranged.answer.title === `変更集合 ${short(rangeBase)}..${short(rangeHead)}`
+            && ranged.answer.changeSet && ranged.answer.changeSet.kind === 'range'
+            && ranged.answer.changeSet.fileCount === gitFiles.length,
+            `${ranged.answer.title} ${JSON.stringify(ranged.answer.changeSet)}`);
+
+        const openEnded = await openRange(`${fixture.commit}~1..`);
+        const openMeta = ((savedCanvas(rangeBase, full('HEAD')) || {}).metadata || {}).changeSet || {};
+        check('A.. is A..HEAD', openEnded.r.code === 0 && openMeta.kind === 'range' && openMeta.head === full('HEAD'),
+            `code=${openEnded.r.code} ${openEnded.r.stderr.trim()}`);
+
+        // A side commit next to the fixture's commit (same parent, made without touching the working tree).
+        const side = git('commit-tree', '-p', `${fixture.commit}~1`, '-m', 'side', `${fixture.commit}^{tree}`);
+        const mergeBase = git('merge-base', side, fixture.commit);
+        const threeDot = await openRange(`${side}...${fixture.commit}`);
+        const threeMeta = ((savedCanvas(mergeBase, rangeHead) || {}).metadata || {}).changeSet || {};
+        check('A...B starts from merge-base(A, B) (git diff A...B)',
+            threeDot.r.code === 0 && threeMeta.kind === 'range' && threeMeta.base === mergeBase && mergeBase !== side
+            && threeMeta.head === rangeHead && threeMeta.threeDot === true,
+            `code=${threeDot.r.code} ${threeDot.r.stderr.trim()} ${JSON.stringify({ base: threeMeta.base, mergeBase })}`);
+        check('... is named "変更集合 <base>...<head>"',
+            threeDot.answer.title === `変更集合 ${short(mergeBase)}...${short(rangeHead)}`, threeDot.answer.title);
+        const sameTree = await runCli(['changeset', `${side}..${fixture.commit}`], opts);
+        check('a range with no changes exits non-zero (範囲 … の変更: 0 ファイル)',
+            sameTree.code === 1 && /の変更: 0 ファイル/.test(sameTree.stderr), `code=${sameTree.code} ${sameTree.stderr.trim()}`);
+
+        const unknownRange = await runCli(['changeset', 'no-such-rev..HEAD'], opts);
+        check('a range with an unknown revision exits non-zero with the reason',
+            unknownRange.code === 1 && /no-such-rev/.test(unknownRange.stderr), `code=${unknownRange.code} ${unknownRange.stderr.trim()}`);
+        const orphan = git('commit-tree', '-m', 'orphan', `${fixture.commit}^{tree}`);
+        const unrelated = await runCli(['changeset', `${orphan}...HEAD`], opts);
+        check('A...B without a merge-base exits non-zero and says so',
+            unrelated.code === 1 && /merge-base/.test(unrelated.stderr), `code=${unrelated.code} ${unrelated.stderr.trim()}`);
 
         const bad = await runCli(['changeset', 'no-such-rev'], opts);
         check('an unknown revision exits non-zero with the reason', bad.code === 1 && /no-such-rev/.test(bad.stderr),

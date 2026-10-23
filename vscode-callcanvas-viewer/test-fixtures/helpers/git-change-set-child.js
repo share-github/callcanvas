@@ -140,8 +140,67 @@ const scenarios = {
             empty: p(''),
             range: p('v1..v2'),
             baseDots: p('v1..'),
+            headDots: p('..v2'),
             symmetric: p('a...b'),
+            symmetricBaseOnly: p(' a... '),
+            dotsOnly: p('..'),
+            threeDotsOnly: p('...'),
+            nested: p('a..b..c'),
         };
+    },
+    async 'resolve-range'() {
+        // A..B = git diff A B、A...B = git diff A...B（base = merge-base）。片側が空なら HEAD（作業ツリーの HEAD = c3）
+        const r = async (t) => {
+            try {
+                const x = await g.resolveChangeSetTarget(repo, g.parseChangeSetTarget(t));
+                return { base: nameOf(x.base), head: nameOf(x.head) };
+            } catch (e) { return { error: e.message }; }
+        };
+        // 親を持たない別のコミット（共通の祖先が無い）
+        const orphan = execFileSync('git', ['commit-tree', '-m', 'orphan', git('rev-parse', `${c1}^{tree}`)], { cwd: repo, encoding: 'utf-8' }).trim();
+        hashName[orphan] = 'orphan';
+        git('update-ref', 'refs/tags/orphan', orphan);
+        const twoDot = await g.resolveChangeSetTarget(repo, g.parseChangeSetTarget(`${c1}..${c3}`));
+        const gitNames = execFileSync('git', ['diff', '--name-only', c1, c3], { cwd: repo, encoding: 'utf-8' }).trim().split('\n').filter(Boolean);
+        return {
+            twoDot: await r(`${c1.substring(0, 8)}..${c3}`),
+            threeDot: await r(`${c3}...${c2}`),
+            threeDotForward: await r(`${c1}...${c3}`),
+            baseOnly: await r(`${c1}..`),
+            headOnly: await r(`..${c2}`),
+            sameFilesAsGitDiff: JSON.stringify(files(await g.getChangeSetFiles(repo, twoDot)).map(f => f.filePath).sort()) === JSON.stringify(gitNames.sort()),
+            unknownBase: await r('no-such-rev..HEAD'),
+            unknownHead: await r(`${c1}...no-such-rev`),
+            noMergeBase: await r('orphan...HEAD'),
+            noMergeBaseTwoDot: await r('orphan..HEAD'),
+        };
+    },
+    async 'range-candidates'() {
+        // 範囲の候補（ローカルブランチ → 直近のコミット。比較先は今のブランチが先頭・比較元と同じコミットは出さない）と分岐の判定。
+        // ブランチを足すだけ（作業ツリーは変えない）。feature は c2 から分岐した c4、stale は c1（main の祖先）
+        const tree = git('rev-parse', `${c2}^{tree}`);
+        const c4 = execFileSync('git', ['commit-tree', '-p', c2, '-m', 'c4 on feature', tree], { cwd: repo, encoding: 'utf-8' }).trim();
+        hashName[c4] = 'c4';
+        git('branch', 'feature', c4);
+        git('branch', 'stale', c1);
+        const src = await g.listRangeRevSource(repo);
+        const show = (list) => list.map(c => `${c.kind}:${c.kind === 'commit' ? nameOf(c.hash) : c.rev}${c.current ? '*' : ''}:${c.subject}`);
+        const detached = { ...src, branches: src.branches.map(b => ({ ...b, current: false })) };
+        const out = {
+            base: show(g.rangeRevCandidates(src, 'base')),
+            head: show(g.rangeRevCandidates(src, 'head')),
+            headExcludingMain: show(g.rangeRevCandidates(src, 'head', c3)),
+            headDetached: show(g.rangeRevCandidates(detached, 'head')),
+            commitRevsAreShort: src.commits.every(c => c.hash.startsWith(c.rev) && c.rev.length < c.hash.length),
+            limit: (await g.listRangeRevSource(repo, 2)).commits.length,
+            mainFeatureDiverged: await g.isDiverged(repo, c3, c4),
+            staleMainDiverged: await g.isDiverged(repo, c1, c3),
+            mainStaleDiverged: await g.isDiverged(repo, c3, c1),
+            staleIsAncestorOfMain: await g.isAncestor(repo, c1, c3),
+            mainIsAncestorOfStale: await g.isAncestor(repo, c3, c1),
+        };
+        git('branch', '-D', 'feature', 'stale');
+        return out;
     },
     async 'single-commit'() {
         const range = await g.resolveChangeSetTarget(repo, { kind: 'commit', commit: c2 });
