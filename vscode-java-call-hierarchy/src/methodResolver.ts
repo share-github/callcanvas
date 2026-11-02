@@ -33,7 +33,8 @@ export async function resolveMethodAtCursor(
     const imports = parseImports(document);
     
     // Resolve parameter types to fully qualified names
-    const resolvedParams = methodInfo.params.map(param => resolveTypeName(param, packageName, imports));
+    const memberTypes = findMemberTypesInScope(document, methodInfo.lineNumber);
+    const resolvedParams = methodInfo.params.map(param => resolveTypeName(param, packageName, imports, memberTypes));
 
     return `${className}#${methodInfo.name}(${resolvedParams.join(',')})`;
 }
@@ -623,13 +624,134 @@ function parseImports(document: vscode.TextDocument): Map<string, string> {
     return imports;
 }
 
+interface DeclaredType {
+    /** Names from the top-level type down to this type, e.g. ["OrderController", "CreateRequest"] */
+    path: string[];
+    /** Lines of the body's opening and closing braces (0-based) */
+    bodyStart: number;
+    bodyEnd: number;
+}
+
+/**
+ * Collect the class/interface/enum/record declarations of the file whose enclosing
+ * blocks are all type bodies (top-level and member types; local and anonymous classes
+ * are left out). Comments, string/char literals and text blocks are skipped.
+ */
+function collectDeclaredTypes(document: vscode.TextDocument): DeclaredType[] {
+    const text = document.getText();
+    const types: DeclaredType[] = [];
+    // One entry per open brace: the type it opens, or null for any other block
+    const stack: (DeclaredType | null)[] = [];
+    let pending: string | null = null;
+    let line = 0;
+    let i = 0;
+    const declPattern = /^(class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/;
+
+    while (i < text.length) {
+        const ch = text[i];
+        if (ch === '\n') {
+            line++;
+            i++;
+            continue;
+        }
+        if (ch === '/' && text[i + 1] === '/') {
+            while (i < text.length && text[i] !== '\n') i++;
+            continue;
+        }
+        if (ch === '/' && text[i + 1] === '*') {
+            const end = text.indexOf('*/', i + 2);
+            const stop = end < 0 ? text.length : end + 2;
+            for (let k = i; k < stop; k++) if (text[k] === '\n') line++;
+            i = stop;
+            continue;
+        }
+        if (ch === '"' || ch === '\'') {
+            const textBlock = ch === '"' && text.startsWith('"""', i);
+            const close = textBlock ? '"""' : ch;
+            let k = i + close.length;
+            while (k < text.length && !text.startsWith(close, k)) {
+                if (text[k] === '\\') k++;
+                else if (text[k] === '\n') {
+                    line++;
+                    if (!textBlock) break;
+                }
+                k++;
+            }
+            i = k + close.length;
+            continue;
+        }
+        if (ch === '{') {
+            if (pending !== null && stack.every(e => e !== null)) {
+                const outer = stack.length > 0 ? stack[stack.length - 1]!.path : [];
+                const type: DeclaredType = { path: [...outer, pending], bodyStart: line, bodyEnd: document.lineCount - 1 };
+                types.push(type);
+                stack.push(type);
+            } else {
+                stack.push(null);
+            }
+            pending = null;
+            i++;
+            continue;
+        }
+        if (ch === '}') {
+            const closed = stack.pop();
+            if (closed) closed.bodyEnd = line;
+            pending = null;
+            i++;
+            continue;
+        }
+        if (ch === ';') {
+            pending = null;
+            i++;
+            continue;
+        }
+        if (/[A-Za-z_$]/.test(ch) && (i === 0 || !/[\w$.@]/.test(text[i - 1]))) {
+            const m = declPattern.exec(text.substring(i, i + 300));
+            if (m) {
+                pending = m[2];
+                i += m[0].length;
+                continue;
+            }
+            while (i < text.length && /[\w$]/.test(text[i])) i++;
+            continue;
+        }
+        i++;
+    }
+    return types;
+}
+
+/**
+ * Member types visible by simple name at `line`: those declared directly in each
+ * enclosing type, the innermost first. Maps the simple name to the dotted path from
+ * the top-level type (the analyzer writes nested types as "pkg.Outer.Inner").
+ */
+function findMemberTypesInScope(document: vscode.TextDocument, line: number): Map<string, string> {
+    const types = collectDeclaredTypes(document);
+    const enclosing = types
+        .filter(t => t.bodyStart <= line && line <= t.bodyEnd)
+        .sort((a, b) => b.path.length - a.path.length);
+    const result = new Map<string, string>();
+    for (const outer of enclosing) {
+        for (const t of types) {
+            if (t.path.length !== outer.path.length + 1) continue;
+            if (!outer.path.every((name, k) => t.path[k] === name)) continue;
+            const simpleName = t.path[t.path.length - 1];
+            if (!result.has(simpleName)) {
+                result.set(simpleName, t.path.join('.'));
+            }
+        }
+    }
+    return result;
+}
+
 /**
  * Resolve a simple type name to its fully qualified name.
  */
 function resolveTypeName(
     typeName: string,
     packageName: string | null,
-    imports: Map<string, string>
+    imports: Map<string, string>,
+    memberTypes: Map<string, string> = new Map()
 ): string {
     // Handle array types
     let arraySuffix = '';
@@ -652,6 +774,12 @@ function resolveTypeName(
         return typeName + arraySuffix;
     }
     
+    // Member types of the enclosing classes shadow imports and same-package types
+    if (memberTypes.has(typeName)) {
+        const path = memberTypes.get(typeName)!;
+        return (packageName ? packageName + '.' + path : path) + genericSuffix + arraySuffix;
+    }
+
     // Check imports first
     if (imports.has(typeName)) {
         return imports.get(typeName)! + genericSuffix + arraySuffix;
@@ -724,7 +852,8 @@ export async function resolveMethodFromDocument(
     const imports = parseImports(document);
     
     // Resolve parameter types to fully qualified names
-    const resolvedParams = methodInfo.params.map(param => resolveTypeName(param, packageName, imports));
+    const memberTypes = findMemberTypesInScope(document, methodInfo.lineNumber);
+    const resolvedParams = methodInfo.params.map(param => resolveTypeName(param, packageName, imports, memberTypes));
 
     return `${className}#${methodInfo.name}(${resolvedParams.join(',')})`;
 }

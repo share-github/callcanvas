@@ -1232,7 +1232,12 @@ function executeJar(javaExe: string, args: string[], cwd: string, debug: boolean
                 if (javaRuntimeError(stderr)) {
                     errorMessage = JAVA_RUNTIME_REQUIRED_MESSAGE;
                 } else if (stderr.includes('root not found')) {
-                    errorMessage = 'Method not found. Check the method signature.';
+                    const notFound = stderr.split('\n')
+                        .filter(line => line.startsWith('[ERROR] root not found: '))
+                        .map(line => line.substring('[ERROR] root not found: '.length).trim());
+                    errorMessage = notFound.length > 0
+                        ? `Method not found: ${notFound.join(', ')}`
+                        : 'Method not found. Check the method signature.';
                 } else if (stderr.includes('unknown tree')) {
                     errorMessage = 'Parse error: unknown tree. Try setting a different language level in javaCallHierarchy.languageLevel (e.g., JAVA_8 for older projects, JAVA_25 for the newest syntax). Enable debug mode for more details.';
                 } else {

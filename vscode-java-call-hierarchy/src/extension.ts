@@ -1290,9 +1290,9 @@ export function activate(context: vscode.ExtensionContext) {
                     const callcanvasContent = fs.readFileSync(result.callcanvasJsonPath, 'utf8');
                     const callcanvasData = JSON.parse(callcanvasContent);
 
-                    // The CLI exits 0 with an empty graph when the root cannot be
-                    // resolved. Report that as a failure so callers do not replace a
-                    // working canvas with nothing.
+                    // An unresolved --root makes the CLI exit with an error, but a class-level
+                    // run can still produce an empty graph. Report that as a failure so callers
+                    // do not replace a working canvas with nothing.
                     const windowCount = callcanvasData.windows?.length || 0;
                     if (windowCount === 0) {
                         const target = params.rootClass || params.methodSignature;

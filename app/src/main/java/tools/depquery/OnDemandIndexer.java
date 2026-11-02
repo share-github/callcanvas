@@ -100,9 +100,9 @@ final class OnDemandIndexer {
 
     /**
      * ユーザー指定のルートを宣言済みメソッドの FQN に解決する（クラスのファイルを解析してから曖昧マッチング）。
-     * 見つからないルートは警告して除く。
+     * 見つからないルートは警告して除き、notFound に入れる。
      */
-    List<String> resolveRoots(List<String> userRoots) {
+    List<String> resolveRoots(List<String> userRoots, List<String> notFound) {
         List<Path> files = new ArrayList<>();
         for (String r : userRoots) {
             int h = r.indexOf('#');
@@ -114,6 +114,7 @@ final class OnDemandIndexer {
             String fqn = MethodResolver.resolveRootMethodFqn(userRoot, callers.keySet());
             if (fqn == null) {
                 System.err.println("[WARN] root not found: " + userRoot);
+                notFound.add(userRoot);
                 continue;
             }
             if (!fqn.equals(userRoot)) {

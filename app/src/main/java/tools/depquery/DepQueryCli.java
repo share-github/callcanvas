@@ -429,7 +429,16 @@ public class DepQueryCli {
             // 継承関係のキャッシュ（初回は全ソースの走査）は CHA で初めて使うので、ルートのファイルの JDT 解析と並行に作る
             var hierarchyReady = CompletableFuture.runAsync(() -> hierarchyCache.initialize(cfg.rebuildCache));
             var indexer = new OnDemandIndexer(cfg, new SourceLocator(cfg.srcRoots), hierarchyCache);
-            rootFqns = indexer.resolveRoots(cfg.roots);
+            List<String> notFound = new ArrayList<>();
+            rootFqns = indexer.resolveRoots(cfg.roots, notFound);
+            // --root に一致するメソッドが無いまま空のキャンバスを書くと、呼び出し元からは「呼び出しが無い」と区別できない。
+            // --root-class の展開は宣言の一覧から作るので対象外（古いインデックスの消えたメソッドは除いて続ける）
+            if (cfg.rootClassFqn == null && !notFound.isEmpty()) {
+                for (String r : notFound) {
+                    System.err.println("[ERROR] root not found: " + r);
+                }
+                System.exit(2);
+            }
             hierarchyReady.join();
             if (cfg.direction.equals("outgoing")) {
                 indexer.expandOutgoing(rootFqns, cfg.depth);
