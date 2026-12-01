@@ -919,6 +919,14 @@ body.diff-display-after .line-number-old {
     color: #f0e0b0;
 }
 
+/* One height for the toolbar's buttons: with line-height normal an emoji (📄 メソッド | 📁 ファイル) grows the line by
+   the emoji font's taller metrics (macOS Chrome: 43px against 39px). A fixed line-height ignores the fallback font's
+   metrics; 17px is what the dropdown buttons had on macOS, so they look the same there */
+.toolbar .toolbar-button,
+.toolbar .toolbar-dropdown-button {
+    line-height: 17px;
+}
+
 .toolbar-dropdown-button::after {
     content: ' ▾';
     font-size: 10px;
@@ -1142,6 +1150,49 @@ body.diff-display-after .line-number-old {
     padding: 4px 8px;
     background: rgba(86, 156, 214, 0.2);
     border-radius: 4px;
+}
+
+/* File mode (表示 → 📁 ファイル単位で表示): a read-only view; the items it cannot use look disabled */
+body.file-mode .file-mode-off {
+    opacity: 0.45;
+}
+
+/* method / file switch (toolbar): two joined buttons, the current view pressed */
+.view-mode-switch {
+    display: inline-flex;
+    flex: none;
+}
+
+.view-mode-switch .view-mode-button {
+    border-radius: 0;
+}
+
+.view-mode-switch .view-mode-button:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+.view-mode-switch .view-mode-button:last-child {
+    border-radius: 0 4px 4px 0;
+    margin-left: -1px;
+}
+
+.view-mode-switch .view-mode-button.active {
+    cursor: default;
+}
+
+.view-mode-switch .view-mode-button.pending {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+.file-mode-indicator {
+    color: #dcdcaa;
+    font-size: 12px;
+    margin-left: 12px;
+    padding: 4px 8px;
+    background: rgba(220, 220, 170, 0.15);
+    border-radius: 4px;
+    white-space: nowrap;
 }
 
 .arrow:hover .arrow-line {
@@ -1525,6 +1576,24 @@ body.vscode-high-contrast-light .group-kind-island     { --group-chip-bg: #fff1c
 body.vscode-light .group-frame-count,
 body.vscode-high-contrast-light .group-frame-count {
     background: rgba(0, 0, 0, 0.08);
+}
+
+/* Quick tooltip of the title-bar badges (data-quick-tip; shows after 0.5 s, not the browser's title delay) */
+.quick-tooltip {
+    display: none;
+    position: fixed;
+    z-index: 10000;
+    max-width: 420px;
+    padding: 6px 10px;
+    background: #2a2a3a;
+    color: #e0e0f0;
+    border: 1px solid rgba(150, 150, 220, 0.5);
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 /* Title-bar badges: windowType / change.status / change.label */

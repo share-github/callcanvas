@@ -263,6 +263,31 @@ async function testJavaCommands() {
             `${Math.round(exported.length / 1024)} KB`);
         check('the export carries the canvas data', /initialData:/.test(exported));
         fs.rmSync(path.dirname(exportPath), { recursive: true, force: true });
+
+        // 表示 → 📁 ファイル単位で表示: the whole files of the windows and the type references between them
+        mark = stream.mark;
+        const filePaths = [...new Set(data.windows.map(w => w.filePath))];
+        const missingPath = 'src/main/java/com/example/demo/NoSuchFile.java';
+        await post(base, token, '/api/message', {
+            message: { command: 'requestFileDeps', requestId: 7, filePaths: [...filePaths, missingPath] }
+        });
+        const fileDeps = await stream.expect(mark, e => e.kind === 'post' && e.message.command === 'fileDepsResult', 60000);
+        const fd = fileDeps && fileDeps.message;
+        const javaWindows = (fd && fd.java && fd.java.windows) || [];
+        check('requestFileDeps answers its request without an error',
+            !!fd && fd.requestId === 7 && !fd.error, fd ? (fd.error || `requestId ${fd.requestId}`) : 'no reply');
+        check('one whole-file window per file, with the canvas\' filePath, in order',
+            javaWindows.length === filePaths.length
+            && javaWindows.every((w, i) => w.filePath === filePaths[i] && w.windowType === 'file' && w.startLine === 1)
+            && javaWindows.every((w, i) => w.code === fs.readFileSync(path.join(host.projectRoot, filePaths[i]), 'utf8').replace(/\n$/, '')),
+            javaWindows.map(w => w.filePath).join(', '));
+        const ids = new Set(javaWindows.map(w => w.id));
+        const deps = (fd && fd.java && fd.java.fileDeps) || [];
+        check('the files\' type references become dependencies between them',
+            deps.length > 0 && deps.every(d => ids.has(d.from) && ids.has(d.to) && d.from !== d.to && d.lines.length > 0),
+            JSON.stringify(deps));
+        check('a file that cannot be read is reported, not dropped',
+            !!fd && JSON.stringify(fd.missing) === JSON.stringify([missingPath]), fd && JSON.stringify(fd.missing));
     } finally {
         stream.close();
         await host.server.close();

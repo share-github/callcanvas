@@ -105,6 +105,7 @@ function loadGlobalsSandbox() {
         'restoreDiffStates', 'applyDiffOverlayToWindow', 'clearDiffOverlay', 'setLineComment',
         'removeLineComment', 'syncOriginalLineComment', 'refitFullHeightWindow',
         'normalizeCanvasFilters', 'hasCanvasFilters', 'normalizeCommentDisplay', 'normalizeDiffDisplay', 'normalizeOverviewDisplay',
+        'isFileModeActive', 'blockedInFileMode',
     ];
     const code = names.map(n => {
         const f = extractTopLevelFunctionSimple(src, n);
@@ -133,7 +134,7 @@ function loadGlobalsSandbox() {
     sandbox.vscode = { postMessage: m => sandbox.posted.push(m) };
     sandbox.showToast = (msg, type) => sandbox.toasts.push({ msg, type });
     const script = new vm.Script(
-        'var currentData = null; var pendingF12Jump = null;\n' + code +
+        'var currentData = null; var pendingF12Jump = null; var fileModeSaved = null;\n' + code +
         '\nfunction __set(d) { currentData = d; }\nfunction __get() { return currentData; }\n',
         { filename: 'changeset-canvas-globals.js' });
     vm.createContext(sandbox);

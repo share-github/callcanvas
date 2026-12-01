@@ -105,6 +105,9 @@ function calcFullHeightWindowHeight(windowData, commentDisplay, diffDisplay) {
     return Math.max(SETTINGS.minWindowHeight, raw);
 }
 
+/** Delay (ms) before a data-quick-tip tooltip shows. */
+const QUICK_TIP_DELAY_MS = 500;
+
 // Initialize on page load
 window.addEventListener('DOMContentLoaded', function () {
     const data = window.CALLCANVAS_CONFIG.initialData;
@@ -144,6 +147,40 @@ window.addEventListener('DOMContentLoaded', function () {
             tip.style.display = 'none';
         }
     });
+
+    // Quick tooltip (data-quick-tip): the title-bar badges say why after QUICK_TIP_DELAY_MS — the browser's own
+    // title tooltip takes seconds, and a cut-off label is only readable here
+    const quickTip = document.createElement('div');
+    quickTip.className = 'quick-tooltip';
+    document.body.appendChild(quickTip);
+    let quickTipTimer = null;
+    const hideQuickTip = () => {
+        clearTimeout(quickTipTimer);
+        quickTipTimer = null;
+        quickTip.style.display = 'none';
+    };
+    document.addEventListener('mouseover', e => {
+        const el = e.target.closest && e.target.closest('[data-quick-tip]');
+        if (!el || el.contains(e.relatedTarget)) return;
+        hideQuickTip();
+        quickTipTimer = setTimeout(() => {
+            if (!el.isConnected || !el.dataset.quickTip) return;
+            quickTip.textContent = el.dataset.quickTip;
+            quickTip.style.display = 'block';
+            const r = el.getBoundingClientRect();
+            const w = quickTip.offsetWidth;
+            const h = quickTip.offsetHeight;
+            quickTip.style.left = Math.max(4, Math.min(r.left, window.innerWidth - w - 4)) + 'px';
+            quickTip.style.top = (r.bottom + 6 + h <= window.innerHeight ? r.bottom + 6 : Math.max(4, r.top - h - 6)) + 'px';
+        }, QUICK_TIP_DELAY_MS);
+    });
+    document.addEventListener('mouseout', e => {
+        const el = e.target.closest && e.target.closest('[data-quick-tip]');
+        if (el && !el.contains(e.relatedTarget)) hideQuickTip();
+    });
+    document.addEventListener('mousedown', hideQuickTip, true);
+    window.addEventListener('scroll', hideQuickTip, { passive: true });
+    window.addEventListener('blur', hideQuickTip);
 
     // Ctrl/⌘ held → symbol-ref tokens show underline + link cursor on hover (IDE style)
     const setModHeld = held => document.body.classList.toggle('symbol-mod-held', !!held);
@@ -198,6 +235,12 @@ let _selectionHighlightQuietTimeout = null;
 // Coverage overlay
 // Structure: { [packageSlashFile]: { [lineNr]: { mi, ci, mb, cb } } }
 let currentCoverage = null;
+
+// File mode (表示 → 📁 ファイル単位で表示): see isFileModeActive
+let fileModeSaved = null;   // the method canvas (save payload) while the file mode is shown; null = method mode
+let fileModeRequest = null; // { requestId, filePaths, shownIds } while waiting for the extension
+let fileModeRequestSeq = 0;
+let fileModeSummary = null; // { files, java, withoutDeps, deps, missing } of the file mode shown
 
 // ---- Viewport-based content virtualization ----
 const VIEWPORT_BUFFER_PX = 800;
@@ -259,6 +302,9 @@ window.addEventListener('message', event => {
             break;
         case 'clearCoverage':
             clearCoverageOverlay();
+            break;
+        case 'fileDepsResult':
+            handleFileDepsResult(message);
             break;
         case 'requestExportHtml': {
             const exportData = buildSaveData();
@@ -380,6 +426,7 @@ function applyZoomScrollExtent(container) {
 }
 
 function addWindowToViewer(windowData) {
+    if (blockedInFileMode('ウィンドウの追加')) return;
     if (!currentData) return;
 
     // Normalize the window data
@@ -442,6 +489,7 @@ function addConnectedWindow(sourceWindowId, displayName, code, filePath) {
 }
 
 function showAddConnectedWindowModal(sourceWindowId) {
+    if (blockedInFileMode('接続済みWindowを追加')) return;
     const overlay = document.createElement('div');
     overlay.className = 'add-connected-window-modal-overlay';
 
@@ -501,6 +549,7 @@ function showAddConnectedWindowModal(sourceWindowId) {
 
 // Analyze next level for the selected window
 function analyzeSelectedWindowNextLevel() {
+    if (blockedInFileMode('次の階層を解析')) return;
     if (selectedWindows.size !== 1) {
         showToast('1つのウィンドウを選択してください', 'warning');
         return;
@@ -536,6 +585,7 @@ function analyzeSelectedWindowNextLevel() {
 
 // Analyze incoming calls for the selected window
 function analyzeSelectedWindowIncomingCalls() {
+    if (blockedInFileMode('呼び出し元を解析')) return;
     if (selectedWindows.size !== 1) {
         showToast('1つのウィンドウを選択してください', 'warning');
         return;
@@ -575,6 +625,7 @@ function analyzeSelectedWindowIncomingCalls() {
 
 // Analyze incoming calls to root (recursive) for the selected window
 function analyzeSelectedWindowToRoot() {
+    if (blockedInFileMode('ルートまで解析')) return;
     if (selectedWindows.size !== 1) {
         showToast('1つのウィンドウを選択してください', 'warning');
         return;
@@ -610,6 +661,7 @@ function analyzeSelectedWindowToRoot() {
 
 // Re-analyze the root method and refresh the viewer
 function reanalyzeRoot() {
+    if (blockedInFileMode('ルート再解析')) return;
     // Change Set Canvas has no call-hierarchy root: regenerate it from metadata.changeSet instead
     if (isChangeSetCanvas(currentData)) {
         showToast('変更集合キャンバスはルート再解析の対象外です（変更集合から再生成してください）', 'warning');
@@ -628,6 +680,21 @@ function reanalyzeRoot() {
 function reloadViewer(newData, reloadSource) {
     if (!newData || !newData.windows) return;
 
+    // New data is a method canvas: the file mode (a view of the old one) ends
+    fileModeSaved = null;
+    fileModeSummary = null;
+    fileModeRequest = null;
+    resetViewerState();
+
+    // Re-render with new data
+    renderVisualization(newData);
+    applyFileModeUI();
+    const toastMessage = reloadSource === 'disk' ? 'JSONを再読み込みしました' : '再解析完了';
+    showToast(toastMessage, 'success', 2500);
+}
+
+/** Clear the page state tied to the windows shown (before rendering other data) */
+function resetViewerState() {
     // Clear search state before re-rendering to avoid stale matches
     searchQuery = '';
     searchMatches = [];
@@ -651,15 +718,11 @@ function reloadViewer(newData, reloadSource) {
     if (container) {
         container.innerHTML = '';
     }
-
-    // Re-render with new data
-    renderVisualization(newData);
-    const toastMessage = reloadSource === 'disk' ? 'JSONを再読み込みしました' : '再解析完了';
-    showToast(toastMessage, 'success', 2500);
 }
 
 // Merge callcanvas data from analysis result
 function mergeCallCanvasData(newData, sourceWindowDisplayName, sourceWindowId) {
+    if (blockedInFileMode('解析結果の追加')) return;
     if (!currentData || !newData || !newData.windows) return;
 
     const incomingMeta = newData.metadata;
@@ -1062,6 +1125,8 @@ function buildSaveData() {
 function saveData() {
     if (IS_EXPORT_MODE) return;
     if (!currentData) return;
+    // The file mode is a view of the method canvas: the JSON keeps the method canvas
+    if (isFileModeActive()) return;
 
     const dataToSave = buildSaveData();
     vscode.postMessage({
@@ -1380,7 +1445,7 @@ function initializeConnectionMode() {
         { label: '↕ 全行表示', title: '全てのウィンドウをコード全行分の高さに切り替え', onClick: () => toggleAllFullHeight() },
         { id: 'comment-display-menu-item', label: commentDisplayMenuLabel('always'), title: '行コメントを常に表示するか、フォーカスした行のものだけ表示するかを切り替え', onClick: () => toggleCommentDisplay() },
         { id: 'overview-display-menu-item', label: overviewDisplayMenuLabel('on'), title: `倍率 ${Math.round(OVERVIEW_ZOOM * 100)}% 以下に引いたとき、ウィンドウのコードの代わりに一言（無ければ クラス # メソッド）を大きく表示するかを切り替え`, onClick: () => toggleOverviewDisplay() },
-        { id: 'diff-display-menu-item', label: diffDisplayMenuLabel('both'), title: '差分を before/after（削除行も並べる）で見るか、after（変更後のコード。追加行は緑のまま）だけで見るかを切り替え', onClick: () => toggleDiffDisplay() },
+        { id: 'diff-display-menu-item', label: diffDisplayMenuLabel('both'), title: '差分を before/after（削除行も並べる）で見るか、after（変更後のコード。追加行は緑のまま）だけで見るかを切り替え', onClick: () => toggleDiffDisplay(), className: 'file-mode-off' },
         { separator: true },
         { label: '🎯 ハイライト経路のみ', title: 'ハイライト行を持つウィンドウへの経路のみ表示', onClick: () => applyFocusFilter() },
         { label: '💬 コメント経路のみ', title: '行コメントを持つウィンドウへの経路のみ表示', onClick: () => applyCommentPathFilter() },
@@ -1389,18 +1454,18 @@ function initializeConnectionMode() {
     ]);
 
     const analyzeMenu = createDropdownMenu('解析', [
-        { id: 'analyze-next-level-button', label: '🔍 次の階層を解析', title: '選択したウィンドウのメソッドから次の呼び出し階層を解析', onClick: () => analyzeSelectedWindowNextLevel(), disabled: true, className: 'analyze-button' },
-        { id: 'analyze-incoming-button', label: '🔍 呼び出し元を解析', title: '選択したウィンドウのメソッドを呼び出しているメソッドを解析', onClick: () => analyzeSelectedWindowIncomingCalls(), disabled: true, className: 'analyze-button' },
-        { id: 'analyze-to-root-button', label: '🔍 ルートまで解析', title: '選択したメソッドの呼び出し元をルートメソッドまで再帰的に解析', onClick: () => analyzeSelectedWindowToRoot(), disabled: true, className: 'analyze-button' },
+        { id: 'analyze-next-level-button', label: '🔍 次の階層を解析', title: '選択したウィンドウのメソッドから次の呼び出し階層を解析', onClick: () => analyzeSelectedWindowNextLevel(), disabled: true, className: 'analyze-button file-mode-off' },
+        { id: 'analyze-incoming-button', label: '🔍 呼び出し元を解析', title: '選択したウィンドウのメソッドを呼び出しているメソッドを解析', onClick: () => analyzeSelectedWindowIncomingCalls(), disabled: true, className: 'analyze-button file-mode-off' },
+        { id: 'analyze-to-root-button', label: '🔍 ルートまで解析', title: '選択したメソッドの呼び出し元をルートメソッドまで再帰的に解析', onClick: () => analyzeSelectedWindowToRoot(), disabled: true, className: 'analyze-button file-mode-off' },
         { separator: true },
-        { label: '🔄 ルート再解析', title: 'ルートメソッドを再解析してビューアを更新', onClick: () => reanalyzeRoot() },
+        { label: '🔄 ルート再解析', title: 'ルートメソッドを再解析してビューアを更新', onClick: () => reanalyzeRoot(), className: 'file-mode-off' },
         { separator: true },
-        { label: '📝 コミット変更 (差分表示)', title: 'コミットの変更を before/after 形式で表示', onClick: () => showCommitHighlightDialog() },
-        { label: '📄 ワークベンチの変更 (差分表示)', title: '未コミットの変更を before/after 形式で表示', onClick: () => showWorkbenchHighlight() },
-        { label: '✕ 差分クリア', title: '差分表示をクリアして元の表示に戻す', id: 'clear-diff-menu-item', onClick: () => clearDiffOverlay() },
+        { label: '📝 コミット変更 (差分表示)', title: 'コミットの変更を before/after 形式で表示', onClick: () => showCommitHighlightDialog(), className: 'file-mode-off' },
+        { label: '📄 ワークベンチの変更 (差分表示)', title: '未コミットの変更を before/after 形式で表示', onClick: () => showWorkbenchHighlight(), className: 'file-mode-off' },
+        { label: '✕ 差分クリア', title: '差分表示をクリアして元の表示に戻す', id: 'clear-diff-menu-item', onClick: () => clearDiffOverlay(), className: 'file-mode-off' },
         { separator: true },
-        { label: '📊 カバレッジ読込', title: 'JaCoCo XML レポートを読み込んでカバレッジをハイライト表示', onClick: () => vscode.postMessage({ command: 'loadCoverageReport' }) },
-        { label: '✕ カバレッジクリア', title: 'カバレッジハイライトをクリア', onClick: () => clearCoverageOverlay() }
+        { label: '📊 カバレッジ読込', title: 'JaCoCo XML レポートを読み込んでカバレッジをハイライト表示', onClick: () => { if (!blockedInFileMode('カバレッジ読込')) vscode.postMessage({ command: 'loadCoverageReport' }); }, className: 'file-mode-off' },
+        { label: '✕ カバレッジクリア', title: 'カバレッジハイライトをクリア', onClick: () => clearCoverageOverlay(), className: 'file-mode-off' }
     ]);
 
     const layoutMenu = createDropdownMenu('レイアウト', [
@@ -1413,7 +1478,8 @@ function initializeConnectionMode() {
             vscode.postMessage({ command: 'openJsonFile' });
         }},
         { separator: true },
-        { label: toggleButton.textContent, title: '接続モードを有効にして、ウィンドウ間の接続を追加', onClick: () => {
+        { label: toggleButton.textContent, title: '接続モードを有効にして、ウィンドウ間の接続を追加', className: 'file-mode-off', onClick: () => {
+            if (blockedInFileMode('接続モード')) return;
             connectionMode = !connectionMode;
             const btn = editMenu.querySelector('.toolbar-dropdown-item');
             if (btn) {
@@ -1425,12 +1491,13 @@ function initializeConnectionMode() {
                 clearConnectionSource();
             }
         }},
-        { id: 'add-connected-window-menu-item', label: '+ 接続済みWindowを追加', title: '選択中のWindowの右隣に接続済み新規Windowを追加', disabled: true, onClick: () => {
+        { id: 'add-connected-window-menu-item', label: '+ 接続済みWindowを追加', title: '選択中のWindowの右隣に接続済み新規Windowを追加', disabled: true, className: 'file-mode-off', onClick: () => {
+            if (blockedInFileMode('接続済みWindowを追加')) return;
             if (selectedWindows.size === 1) {
                 showAddConnectedWindowModal([...selectedWindows][0]);
             }
         }},
-        { id: 'delete-selected-button', label: '🗑 選択削除', title: '選択したウィンドウを削除 (Delete)', onClick: () => deleteSelectedWindows(), disabled: true },
+        { id: 'delete-selected-button', label: '🗑 選択削除', title: '選択したウィンドウを削除 (Delete)', onClick: () => deleteSelectedWindows(), disabled: true, className: 'file-mode-off' },
         { separator: true },
         { label: '📤 HTMLにエクスポート', title: '現在の表示をHTMLファイルとして保存', onClick: () => {
             const exportData = buildSaveData();
@@ -1456,6 +1523,7 @@ function initializeConnectionMode() {
     const filterMenu = createDropdownMenu('フィルタ', []);
     filterMenu.id = 'canvas-filter-menu';
 
+    if (!IS_EXPORT_MODE) toolbar.appendChild(createViewModeSwitch());
     toolbar.appendChild(displayMenu);
     toolbar.appendChild(filterMenu);
     toolbar.appendChild(evidenceMenu);
@@ -1471,6 +1539,7 @@ function initializeConnectionMode() {
     updateEvidenceMenu();
     applyDiffDisplayMode(); // the label of the 表示 menu item (the toolbar may be built after the data)
     applyOverviewMode();
+    applyFileModeUI();
 
     // Breadcrumb bar（選択ウィンドウのパスを上部に表示）
     const breadcrumbBarEl = document.createElement('div');
@@ -1614,6 +1683,7 @@ function handleWindowClickForConnection(windowId) {
 }
 
 function addConnection(fromId, toId) {
+    if (blockedInFileMode('接続の追加')) return;
     if (!currentData) return;
 
     // Initialize connections array if not exists
@@ -1642,6 +1712,7 @@ function addConnection(fromId, toId) {
 }
 
 function deleteConnection(fromId, toId) {
+    if (blockedInFileMode('接続の削除')) return;
     if (!currentData || !currentData.connections) return;
 
     // Remove the connection
@@ -1702,8 +1773,9 @@ function renderVisualization(data) {
     restoreDiffStates();
     updateEvidenceMenu(); // the changed lines it counts come from the diff
 
-    // Change Set Canvas: the diff overlay grew the windows after the layout — restack the groups
-    if (hasCanvasGroups(currentData)) {
+    // Change Set Canvas: the diff overlay grew the windows after the layout — restack the groups.
+    // File mode: the same for its whole-file windows (the removed rows of the diff overlapped the windows below)
+    if (hasCanvasGroups(currentData) || isFileModeActive()) {
         relayoutWindows();
     }
 }
@@ -1762,6 +1834,7 @@ function updateArrowsOfWindow(windowId) {
 }
 
 function deleteWindow(windowId) {
+    if (blockedInFileMode('ウィンドウの削除')) return;
     if (!currentData) return;
 
     // Cascade delete: children whose parents are all deleted go too
@@ -1868,6 +1941,7 @@ function toggleFullHeight(windowId) {
 
 // Toggle line highlight (add/remove from highlightLines)
 function toggleLineHighlight(windowId, lineNumber) {
+    if (blockedInFileMode('行ハイライト')) return;
     if (!currentData) return;
     
     // Find window data
@@ -2375,6 +2449,7 @@ function applyDiffDisplayMode() {
 }
 
 function toggleDiffDisplay() {
+    if (blockedInFileMode('差分の表示切り替え')) return;
     if (!currentData) return;
     if (normalizeDiffDisplay(currentData.diffDisplay) === 'after') {
         delete currentData.diffDisplay;
@@ -2394,6 +2469,329 @@ function toggleDiffDisplay() {
     showToast(normalizeDiffDisplay(currentData.diffDisplay) === 'after'
         ? '差分を after だけで表示します（削除行を隠す）' : '差分を before/after で表示します', 'info');
     saveData();
+}
+
+// ---- File mode (表示 → 📁 ファイル単位で表示) ----
+// A derived, read-only view of the method canvas: one window per file (the whole file) and the files' written
+// type references as connections (Java: javaCallHierarchy.analyzeFileDeps — extends / implements, annotations,
+// field and constructor-parameter types, … whose declaration is in another file on the canvas). Files of the
+// windows shown (isWindowShown). Other languages are whole-file windows without connections. Not saved: the
+// method canvas (buildSaveData) is kept in fileModeSaved and rendered again when switching back.
+
+function isFileModeActive() {
+    return fileModeSaved !== null;
+}
+
+/** Distinct filePaths of the windows, in the order they first appear (empty / missing paths dropped) */
+function fileModeFilePaths(windows) {
+    const seen = new Set();
+    const out = [];
+    for (const w of windows || []) {
+        const p = w && typeof w.filePath === 'string' ? w.filePath : '';
+        if (!p || seen.has(p)) continue;
+        seen.add(p);
+        out.push(p);
+    }
+    return out;
+}
+
+/** The analyzer gives the dependencies of .java files only */
+function isFileModeJavaPath(filePath) {
+    return /\.java$/i.test(filePath || '');
+}
+
+function fileModeBaseName(filePath) {
+    const p = String(filePath || '');
+    return p.substring(p.lastIndexOf('/') + 1);
+}
+
+/**
+ * Change Set Canvas: whole-file windows whose content is not the working tree's — head content of a file the working
+ * tree differs from (change.source "head"), base content of a deleted file ("base") and binaries (no content).
+ * The file mode shows them as they are on the canvas (reading the working tree would show other content, or nothing)
+ * and draws no lines from / to them (the analyzer reads the working tree). filePath → the first such window.
+ */
+function fileModeCanvasContentWindows(windows) {
+    const out = new Map();
+    for (const w of windows || []) {
+        if (!w || w.windowType !== 'file' || !w.filePath || out.has(w.filePath)) continue;
+        const c = w.change;
+        if (!c || typeof c !== 'object') continue;
+        const flags = Array.isArray(c.flags) ? c.flags : [];
+        // a deleted method is a 'file' window with base content too, but only that method: the file is still there
+        if (flags.includes('deletedMethod')) continue;
+        const deletedFile = c.source === 'base' && (c.status === 'deleted' || flags.includes('deleted'));
+        if (c.source === 'head' || deletedFile || flags.includes('binary')) out.set(w.filePath, w);
+    }
+    return out;
+}
+
+/** The file mode has no call graph: an outdated file (head content) says it draws no dependency lines instead */
+function fileModeCanvasContentChange(change) {
+    const flags = change && Array.isArray(change.flags) ? change.flags : [];
+    if (!change || change.source !== 'head' || !flags.includes('worktreeMismatch')) return change;
+    return { ...change, title: 'この変更集合の時点の内容です。ファイルはその後に変更されていて、今の内容とは違います。そのため依存の線は引きません。' };
+}
+
+/**
+ * The diff a method window shows (diffState: hunks of its file + comments on the diff rows "added:<new line>" /
+ * "removed:<old line>", or savedDiffComments after the diff was cleared). The hunks are the file's, so the file window
+ * shows the same diff; the comment keys are file line numbers, so they stay diff comments.
+ */
+function fileModeWindowDiff(w) {
+    const hunks = (w.diffState && Array.isArray(w.diffState.hunks)) ? w.diffState.hunks : [];
+    const comments = {};
+    [w.diffState && w.diffState.diffComments, w.savedDiffComments].forEach(dc => {
+        Object.keys(dc || {}).forEach(k => {
+            if (/^(added|removed):\d+$/.test(k) && !(k in comments)) comments[k] = dc[k];
+        });
+    });
+    return { hunks, comments };
+}
+
+/**
+ * The file-mode canvas from the method canvas (save payload) and the extension's reply.
+ * @param methodData  buildSaveData() of the method canvas
+ * @param filePaths   the files requested (fileModeFilePaths of the windows shown), in order
+ * @param shownIds    ids of the method windows shown: their highlightLines / lineComments are laid onto the files
+ * @param reply       { java: {windows, symbols, fileDeps} | null, others: [{filePath, code}], missing: [filePath] }
+ *                    java.windows[].filePath is the requested filePath (the extension maps it back).
+ *                    The files of fileModeCanvasContentWindows are not requested: they are taken from methodData
+ * @returns {{data: object, summary: {files: number, java: number, withoutDeps: number, deps: number, missing: string[],
+ *            canvasContent: number, droppedComments: number}}}
+ */
+function buildFileModeData(methodData, filePaths, shownIds, reply) {
+    const shown = new Set(shownIds || []);
+    const shownWindows = ((methodData && methodData.windows) || []).filter(w => shown.has(w.id) && w.filePath);
+    const canvasContent = fileModeCanvasContentWindows(shownWindows);
+    // filePath → { highlight: Set, comments: {}, hunks: Map(key → hunk), diffComments: {} }
+    const marks = new Map();
+    let droppedComments = 0;
+    for (const w of shownWindows) {
+        const own = canvasContent.get(w.filePath);
+        // the window shown as is carries only its own marks; base content (deleted method) has old line numbers
+        if (own ? own !== w : (w.change && w.change.source === 'base')) {
+            const diff = fileModeWindowDiff(w);
+            droppedComments += Object.keys(w.lineComments || {}).length + Object.keys(diff.comments).length;
+            continue;
+        }
+        let m = marks.get(w.filePath);
+        if (!m) marks.set(w.filePath, m = { highlight: new Set(), comments: {}, hunks: new Map(), diffComments: {} });
+        (w.highlightLines || []).forEach(l => m.highlight.add(l));
+        Object.keys(w.lineComments || {}).forEach(k => {
+            if (!(k in m.comments)) m.comments[k] = w.lineComments[k];
+        });
+        const diff = fileModeWindowDiff(w);
+        diff.hunks.forEach(h => m.hunks.set(JSON.stringify([h.oldStart, h.oldCount, h.newStart, h.newCount]), h));
+        Object.keys(diff.comments).forEach(k => {
+            if (!(k in m.diffComments)) m.diffComments[k] = diff.comments[k];
+        });
+    }
+    const java = (reply && reply.java) || { windows: [], symbols: {}, fileDeps: [] };
+    const byPath = new Map();
+    (java.windows || []).forEach(w => byPath.set(w.filePath, { ...w }));
+    (reply && reply.others || []).forEach((o, i) => byPath.set(o.filePath, {
+        id: 'file-other-' + (i + 1),
+        filePath: o.filePath,
+        displayName: fileModeBaseName(o.filePath),
+        startLine: 1,
+        code: o.code,
+        windowType: 'file'
+    }));
+    let canvasIndex = 0;
+    canvasContent.forEach((w, p) => byPath.set(p, {
+        id: 'file-canvas-' + (++canvasIndex),
+        filePath: p,
+        displayName: fileModeBaseName(p),
+        startLine: w.startLine || 1,
+        code: typeof w.code === 'string' ? w.code : '',
+        windowType: 'file',
+        change: fileModeCanvasContentChange(w.change)
+    }));
+    const windows = [];
+    let javaCount = 0;
+    for (const p of filePaths || []) {
+        const w = byPath.get(p);
+        if (!w) continue;
+        if (isFileModeJavaPath(p) && (java.windows || []).some(j => j.filePath === p)) javaCount++;
+        const m = marks.get(p);
+        if (m && m.highlight.size) w.highlightLines = [...m.highlight].sort((a, b) => a - b);
+        if (m && Object.keys(m.comments).length) w.lineComments = m.comments;
+        // the diff of the method windows (Change Set Canvas, commit / workbench diff): restoreDiffStates draws it
+        if (m && m.hunks.size) {
+            const hunks = [...m.hunks.values()].sort((a, b) => a.newStart - b.newStart || a.oldStart - b.oldStart);
+            w.diffState = { hunks, ...(Object.keys(m.diffComments).length ? { diffComments: m.diffComments } : {}) };
+        } else if (m && Object.keys(m.diffComments).length) {
+            w.savedDiffComments = m.diffComments;
+        }
+        windows.push(w);
+    }
+    const ids = new Set(windows.map(w => w.id));
+    const connections = (java.fileDeps || [])
+        .filter(d => ids.has(d.from) && ids.has(d.to) && d.from !== d.to)
+        .map(d => ({
+            from: d.from,
+            to: d.to,
+            ...(Array.isArray(d.lines) && d.lines.length ? { callLine: d.lines[0], lines: d.lines } : {})
+        }));
+    const data = {
+        autoLayout: true,
+        windows,
+        connections,
+        ...(java.symbols && Object.keys(java.symbols).length ? { symbols: java.symbols } : {})
+    };
+    return {
+        data,
+        summary: {
+            files: windows.length,
+            java: javaCount,
+            withoutDeps: windows.length - javaCount,
+            deps: connections.length,
+            missing: (reply && reply.missing) || [],
+            canvasContent: windows.filter(w => canvasContent.has(w.filePath)).length,
+            droppedComments
+        }
+    };
+}
+
+/**
+ * The toolbar's method / file switch (one click each way): the button of the current view is pressed, the other
+ * switches (toggleFileMode). Not in Export HTML (no extension to ask the dependencies).
+ */
+function createViewModeSwitch() {
+    const box = document.createElement('div');
+    box.id = 'view-mode-switch';
+    box.className = 'view-mode-switch';
+    [
+        { id: 'view-mode-method', label: '📄 メソッド', title: 'メソッド単位の表示（呼び出しのキャンバス。編集・解析はこちら）', file: false },
+        { id: 'view-mode-file', label: '📁 ファイル', title: '表示中のウィンドウのファイルを 1 ファイル 1 ウィンドウ（全文）で並べ、Java はファイルが参照している型（extends / implements・注釈・フィールドやコンストラクタ引数の型 など）の宣言のあるファイルへ線を引く。読み取り専用で保存しない', file: true }
+    ].forEach(b => {
+        const button = document.createElement('button');
+        button.id = b.id;
+        button.className = 'toolbar-button view-mode-button';
+        button.textContent = b.label;
+        button.title = b.title;
+        button.addEventListener('click', () => {
+            if (isFileModeActive() !== b.file) toggleFileMode();
+        });
+        box.appendChild(button);
+    });
+    return box;
+}
+
+/** Body class, menu label, the indicator and the items not available in the file mode */
+function applyFileModeUI() {
+    const active = isFileModeActive();
+    document.body.classList.toggle('file-mode', active);
+    const methodButton = document.getElementById('view-mode-method');
+    const fileButton = document.getElementById('view-mode-file');
+    if (methodButton) methodButton.classList.toggle('active', !active);
+    if (fileButton) {
+        fileButton.classList.toggle('active', active);
+        fileButton.classList.toggle('pending', !active && !!fileModeRequest);
+    }
+    document.querySelectorAll('.file-mode-off').forEach(el => {
+        if (el.dataset.titleMethodMode === undefined) el.dataset.titleMethodMode = el.title || '';
+        el.title = active ? 'ファイル単位の表示中は使えません（ツールバーの 📄 メソッド で戻す）' : el.dataset.titleMethodMode;
+    });
+    let badge = document.getElementById('file-mode-indicator');
+    if (active && !badge) {
+        badge = document.createElement('span');
+        badge.id = 'file-mode-indicator';
+        badge.className = 'file-mode-indicator';
+        const toolbar = document.querySelector('.toolbar');
+        if (toolbar) toolbar.appendChild(badge);
+    }
+    if (badge) {
+        badge.style.display = active ? '' : 'none';
+        if (active && fileModeSummary) {
+            const s = fileModeSummary;
+            badge.textContent = `📁 ファイル単位（${s.files} ファイル・依存 ${s.deps} 本`
+                + (s.withoutDeps > 0 ? `・依存の線なし ${s.withoutDeps} 件` : '')
+                + (s.missing.length > 0 ? `・読めない ${s.missing.length} 件` : '') + '）保存しません';
+            const canvasContent = s.canvasContent || 0;
+            badge.title = 'Java ファイルの型参照（extends / implements・注釈・フィールドやコンストラクタ引数の型 など）で線を引く。'
+                + (s.withoutDeps - canvasContent > 0 ? ` Java 以外のファイル ${s.withoutDeps - canvasContent} 件は線を引きません。` : '')
+                + (canvasContent > 0 ? ` 作業ツリーと内容が違うファイル・削除・バイナリ ${canvasContent} 件はキャンバスの内容のまま出し、線を引きません。` : '')
+                + (s.droppedComments > 0 ? ` 削除メソッドのコメント ${s.droppedComments} 件は出しません（今のファイルに無い行）。` : '')
+                + (s.missing.length > 0 ? ` 読めないファイル: ${s.missing.join(', ')}` : '');
+        }
+    }
+}
+
+/**
+ * true (and a toast) when the action is not available in the file mode: it is a read-only view and is not saved,
+ * edits would be lost, and the step / filter / diff / evidence features work on the method windows.
+ */
+function blockedInFileMode(label) {
+    if (!isFileModeActive()) return false;
+    showToast(`ファイル単位の表示中は「${label}」を使えません（ツールバーの 📄 メソッド で戻す）`, 'warning', 3500);
+    return true;
+}
+
+function toggleFileMode() {
+    if (!currentData || IS_EXPORT_MODE) return;
+    if (isFileModeActive()) {
+        const saved = fileModeSaved;
+        fileModeSaved = null;
+        fileModeSummary = null;
+        resetViewerState();
+        renderVisualization(saved);
+        applyFileModeUI();
+        showToast('メソッド単位の表示に戻しました', 'info');
+        return;
+    }
+    if (fileModeRequest) {
+        showToast('ファイル単位の表示を準備しています…', 'info');
+        return;
+    }
+    const shown = currentData.windows.filter(isWindowShown);
+    const filePaths = fileModeFilePaths(shown);
+    if (filePaths.length === 0) {
+        showToast('表示中のウィンドウがありません', 'warning');
+        return;
+    }
+    fileModeRequest = { requestId: ++fileModeRequestSeq, filePaths, shownIds: shown.map(w => w.id) };
+    // the files shown with the canvas's own content are not read from the working tree
+    const canvasContent = fileModeCanvasContentWindows(shown);
+    const requestPaths = filePaths.filter(p => !canvasContent.has(p));
+    if (requestPaths.length === 0) {
+        handleFileDepsResult({ requestId: fileModeRequest.requestId, java: null, others: [], missing: [] });
+        return;
+    }
+    vscode.postMessage({ command: 'requestFileDeps', requestId: fileModeRequest.requestId, filePaths: requestPaths });
+    applyFileModeUI();
+    showToast(`ファイル単位の表示を準備しています（${filePaths.length} ファイル）…`, 'info');
+}
+
+/** Reply of requestFileDeps: { requestId, error? , java?, others?, missing? } */
+function handleFileDepsResult(message) {
+    const req = fileModeRequest;
+    if (!req || message.requestId !== req.requestId) return;
+    fileModeRequest = null;
+    applyFileModeUI();
+    if (message.error) {
+        showToast('ファイル単位の表示に失敗しました: ' + message.error, 'error', 6000);
+        return;
+    }
+    if (!currentData || isFileModeActive()) return;
+    const saved = buildSaveData();
+    const built = buildFileModeData(saved, req.filePaths, req.shownIds, message);
+    if (built.data.windows.length === 0) {
+        showToast('ファイルを読めませんでした: ' + built.summary.missing.join(', '), 'error', 6000);
+        return;
+    }
+    fileModeSaved = saved;
+    fileModeSummary = built.summary;
+    resetViewerState();
+    renderVisualization(built.data);
+    applyFileModeUI();
+    if (built.summary.missing.length > 0) {
+        showToast('読めないファイルを除きました: ' + built.summary.missing.join(', '), 'warning', 6000);
+    }
+    if (built.summary.droppedComments > 0) {
+        showToast(`削除メソッドのコメント ${built.summary.droppedComments} 件は出しません（今のファイルに無い行）`, 'warning', 6000);
+    }
 }
 
 let commentFocusRowKey = null;  // { windowId, line, diffType } of the row whose comment is shown in "focus" mode
@@ -2804,6 +3202,7 @@ function updatePathHighlight() {
 }
 
 function deleteSelectedWindows() {
+    if (blockedInFileMode('ウィンドウの削除')) return;
     if (!currentData || selectedWindows.size === 0) return;
 
     // Cascade delete: children whose parents are all deleted go too
@@ -2839,6 +3238,7 @@ function deleteSelectedWindows() {
 }
 
 function deleteSelectedConnections() {
+    if (blockedInFileMode('接続の削除')) return;
     if (!currentData || !currentData.connections || selectedConnections.size === 0) return;
 
     // Delete each selected connection
@@ -3333,6 +3733,7 @@ function showTitleContextMenu(e, titleBar, windowData) {
 
 // Comment input popover (textarea + OK/Cancel)
 function showCommentInputPopover(lineRow, windowId, lineNumber, initialValue, diffType) {
+    if (blockedInFileMode('行コメント')) return;
     const existing = document.getElementById('line-comment-input-popover');
     if (existing) existing.remove();
     
@@ -3415,6 +3816,7 @@ function setLineComment(windowId, lineNumber, text, diffType) {
 }
 
 function removeLineComment(windowId, lineNumber, diffType) {
+    if (blockedInFileMode('行コメント')) return;
     const windowData = currentData.windows.find(w => w.id === windowId);
     if (!windowData) return;
     const lineData = windowData.code.find(line =>
@@ -3788,6 +4190,7 @@ function setCanvasFilters(next) {
 }
 
 function toggleCanvasFilterAccessors() {
+    if (blockedInFileMode('フィルタ')) return;
     const f = normalizeCanvasFilters(currentData && currentData.filters);
     f.accessors = !f.accessors;
     setCanvasFilters(f);
@@ -3795,6 +4198,7 @@ function toggleCanvasFilterAccessors() {
 
 /** kind: 'classes' | 'packages' */
 function addCanvasFilterEntry(kind, key) {
+    if (blockedInFileMode('フィルタ')) return;
     if (!currentData || !key) return;
     const f = normalizeCanvasFilters(currentData.filters);
     if (f[kind].includes(key)) return;
@@ -4126,6 +4530,7 @@ function isStepStateValid(model, state) {
 
 /** ← / →: move one step and focus its row (window changes follow the call-target jump; rows inside a window follow ↑ / ↓) */
 function moveStep(direction) {
+    if (blockedInFileMode('ステップ実行（← / →）')) return;
     if (!currentData) return;
     const model = buildStepModel(currentData);
     if (!model.starts.length) return;
@@ -4952,12 +5357,14 @@ function clearTextHighlight(windowId) {
 // ========== Commit highlight functions ==========
 
 function showCommitHighlightDialog() {
+    if (blockedInFileMode('コミット変更 (差分表示)')) return;
     vscode.postMessage({
         command: 'showCommitInputDialog'
     });
 }
 
 function showWorkbenchHighlight() {
+    if (blockedInFileMode('ワークベンチの変更 (差分表示)')) return;
     vscode.postMessage({
         command: 'getWorkbenchChanges'
     });
@@ -5015,6 +5422,7 @@ function findCoverageForWindow(windowData) {
 
 /** Apply coverage overlay received from extension host. */
 function applyCoverageOverlay(coverage) {
+    if (blockedInFileMode('カバレッジ')) return;
     currentCoverage = coverage;
     if (!currentData) { return; }
     const container = document.querySelector('.container');
@@ -5032,6 +5440,7 @@ function applyCoverageOverlay(coverage) {
 
 /** Remove coverage overlay and revert all windows to normal rendering. */
 function clearCoverageOverlay() {
+    if (blockedInFileMode('カバレッジクリア')) return;
     currentCoverage = null;
     if (!currentData) { return; }
     currentData.windows.forEach(windowData => {
@@ -5713,6 +6122,7 @@ function applyDiffOverlayToWindow(win, hunks) {
 
 /** Apply before/after diff overlay to matching windows. */
 function applyDiffOverlay(diffs) {
+    if (blockedInFileMode('差分表示')) return;
     if (!currentData || !currentData.windows) return;
 
     let matchedCount = 0;
@@ -5744,6 +6154,7 @@ function applyDiffOverlay(diffs) {
 
 /** Remove diff overlay and restore original code for all windows. */
 function clearDiffOverlay() {
+    if (blockedInFileMode('差分クリア')) return;
     if (!currentData || !currentData.windows) return;
 
     let clearedCount = 0;
@@ -6944,7 +7355,8 @@ function buildWindowChangeDecor(windowData) {
             badges.push({
                 cls: 'change-label' + (warn ? ' change-label-warn' : '') + (del ? ' change-label-deleted' : ''),
                 text: change.label,
-                title: change.label
+                // the label is short (and may be cut off): the tooltip says why (change.title), with the label itself
+                title: typeof change.title === 'string' && change.title ? change.label + '\n' + change.title : change.label
             });
         }
     }
@@ -7253,7 +7665,7 @@ function createWindow(windowData) {
     const changeDecor = buildWindowChangeDecor(windowData);
     changeDecor.classes.forEach(cls => windowDiv.classList.add(cls));
     const changeBadgesHtml = changeDecor.badges.map(b =>
-        `<span class="${b.cls}" title="${escapeHtmlAttr(b.title)}">${escapeHtml(b.text)}</span>`
+        `<span class="${b.cls}" data-quick-tip="${escapeHtmlAttr(b.title)}">${escapeHtml(b.text)}</span>`
     ).join('');
     titleBar.innerHTML = `
         <button class="collapse-button" title="折りたたみ/展開">${isCollapsed ? '▶' : '▼'}</button>

@@ -72,9 +72,13 @@ final class JdtCallCollector {
         Caller(MethodEntry entry) { this.entry = entry; }
     }
 
-    /** 1 ファイルの解析結果。deps は差分更新の依存情報（{@link #collectDeps()} したときだけ。それ以外は null） */
+    /**
+     * 1 ファイルの解析結果。deps は差分更新の依存情報（{@link #collectDeps()} したときだけ。それ以外は null）。
+     * fileRefs はファイル全体の型・フィールド参照（{@link SymbolRef#encode()}。{@link #collectFileRefs()} したときだけ。
+     * それ以外は null）
+     */
     record FileResult(Path file, List<Caller> callers, Map<String, ConstantEntry> constants,
-                      Map<String, SymbolEntry> symbols, IndexDeps.FileDeps deps) {}
+                      Map<String, SymbolEntry> symbols, IndexDeps.FileDeps deps, List<String> fileRefs) {}
 
     /** 解析の統計（--timing / --debug 用） */
     static final class Stats {
@@ -95,6 +99,18 @@ final class JdtCallCollector {
     /** 差分更新の依存情報も集める（インデックス構築用。インデックス無しの解析は集めない） */
     JdtCallCollector collectDeps() {
         this.collectDeps = true;
+        return this;
+    }
+
+    /** ファイル全体の型・フィールド参照（{@link FileResult#fileRefs()}）を集めるか。--file-deps だけが使う */
+    private boolean collectFileRefs;
+
+    /**
+     * 呼び出し元の範囲の外（クラス宣言の extends / implements・クラスの注釈・フィールド宣言）も含めて、
+     * ファイル全体の型・フィールド参照を集める（ファイル依存キャンバス用。import / package 宣言の名前は含めない）
+     */
+    JdtCallCollector collectFileRefs() {
+        this.collectFileRefs = true;
         return this;
     }
 
@@ -165,7 +181,8 @@ final class JdtCallCollector {
                     for (Caller c : v.callers) c.entry.refs = c.refs;
                     results.add(new FileResult(orig, v.callers, v.constants, v.symbols,
                             collectDeps ? new IndexDeps.FileDeps(v.usedNames, v.usedTypes, v.api, v.constants,
-                                    v.usedLibs, v.unresolvedNames) : null));
+                                    v.usedLibs, v.unresolvedNames) : null,
+                            collectFileRefs ? v.fileRefs : null));
                 } catch (Throwable ex) {
                     debugVerbose("Failed to collect calls in " + orig + ": " + ex);
                 }
@@ -390,6 +407,8 @@ final class JdtCallCollector {
         /** 同じバインディングの 2 回目以降をすぐ返すため（式ごとに呼ばれるので getKey() の文字列を作らない） */
         final Set<ITypeBinding> seenBindings = Collections.newSetFromMap(new IdentityHashMap<>());
         final Map<String, IndexDeps.TypeApi> api = new HashMap<>();
+        /** ファイル全体の型・フィールド参照（collectFileRefs のときだけ集める） */
+        final List<String> fileRefs = new ArrayList<>();
         /** 現在の呼び出し元。body の外（型の宣言部）では空 */
         final Deque<Caller> owners = new ArrayDeque<>();
         final Deque<ASTNode> ownerNodes = new ArrayDeque<>();
@@ -831,7 +850,9 @@ final class JdtCallCollector {
          * （パッケージ部分は IPackageBinding なので入らない）。
          */
         @Override public boolean visit(SimpleName n) {
-            if (owners.isEmpty() || n.isDeclaration()) return false;
+            // 呼び出し元の外の名前は、ファイル全体の参照を集めるときだけ見る（import / package 宣言の名前は除く）
+            boolean toFile = collectFileRefs && !inImportOrPackage(n);
+            if ((owners.isEmpty() && !toFile) || n.isDeclaration()) return false;
             IBinding b = n.resolveBinding();
             String key;
             if (b instanceof IVariableBinding vb) {
@@ -855,7 +876,19 @@ final class JdtCallCollector {
             int line = line(pos);
             int col = cu.getColumnNumber(pos);
             if (line < 1 || col < 0) return false;
-            owners.peek().refs.add(new SymbolRef(line, col, n.getLength(), key).encode());
+            String ref = new SymbolRef(line, col, n.getLength(), key).encode();
+            if (!owners.isEmpty()) owners.peek().refs.add(ref);
+            if (toFile) fileRefs.add(ref);
+            return false;
+        }
+
+        /** import / package 宣言の中の名前か（使われていない import を参照に数えないため） */
+        boolean inImportOrPackage(ASTNode n) {
+            for (ASTNode p = n.getParent(); p != null; p = p.getParent()) {
+                if (p instanceof ImportDeclaration || p instanceof PackageDeclaration) return true;
+                if (p instanceof Name) continue;
+                return false;
+            }
             return false;
         }
 

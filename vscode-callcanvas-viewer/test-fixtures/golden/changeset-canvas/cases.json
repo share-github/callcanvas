@@ -273,7 +273,7 @@
         "badges": [
           "wt-badge wt-file | FILE",
           "change-badge change-badge-modified | 変更",
-          "change-label change-label-warn | 作業ツリーと不一致のためグラフ外"
+          "change-label change-label-warn | ⚠ 今のファイルと違う（後のコミットで変更）"
         ]
       },
       "w-legacy-deleted": {

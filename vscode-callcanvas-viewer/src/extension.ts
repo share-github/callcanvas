@@ -179,6 +179,9 @@ export function activate(context: vscode.ExtensionContext) {
                     case 'reanalyzeRoot':
                         await reanalyzeRootMethod(panel, context, panelJsonPath);
                         break;
+                    case 'requestFileDeps':
+                        await requestFileDeps(message.requestId, message.filePaths, panel, panelJsonPath);
+                        break;
                     case 'getCommitChanges':
                         await getCommitChanges(message.commitHash, panel);
                         break;
@@ -924,6 +927,55 @@ function backupJsonFile(fsPath: string): string | null {
  * Tries multiple candidate directories by traversing up from the JSON file's project root.
  * This handles multi-module projects where filePath is relative to the multi-module root.
  */
+/**
+ * 「📁 ファイル単位で表示」: the whole files of the canvas' windows and, for Java, the written type references
+ * between them (javaCallHierarchy.analyzeFileDeps). Replies `fileDepsResult` { requestId, java, others, missing }
+ * or { requestId, error } to the webview. java.windows[].filePath is set back to the canvas' filePath.
+ */
+async function requestFileDeps(requestId: number, filePaths: string[], panel: vscode.WebviewPanel, activeJsonPath: vscode.Uri | undefined) {
+    const reply = (payload: any) => panel.webview.postMessage({ command: 'fileDepsResult', requestId, ...payload });
+    try {
+        const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '';
+        const jsonFsPath = activeJsonPath ? activeJsonPath.fsPath : path.join(workspaceRoot, 'callcanvas.json');
+        const resolved = (Array.isArray(filePaths) ? filePaths : [])
+            .map(p => ({ filePath: p, abs: resolveAbsoluteFilePath(p, workspaceRoot, jsonFsPath) }));
+        const isFile = (p: string) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+        const missing = resolved.filter(r => !isFile(r.abs)).map(r => r.filePath);
+        const readable = resolved.filter(r => isFile(r.abs));
+        const isJava = (p: string) => /\.java$/i.test(p);
+        const javaFiles = readable.filter(r => isJava(r.filePath));
+        const others = readable.filter(r => !isJava(r.filePath)).map(r => ({
+            filePath: r.filePath,
+            code: fs.readFileSync(r.abs, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '')
+        }));
+        let java: any = null;
+        if (javaFiles.length > 0) {
+            let result: { success: boolean; data?: any; error?: string } | undefined;
+            try {
+                result = await vscode.commands.executeCommand<{ success: boolean; data?: any; error?: string }>(
+                    'javaCallHierarchy.analyzeFileDeps', { files: javaFiles.map(r => r.abs) });
+            } catch (error) {
+                reply({ error: `Java の依存を解析できません（Java Call Hierarchy 拡張が必要です）: ${error}` });
+                return;
+            }
+            if (!result || !result.success) {
+                reply({ error: result?.error || 'Java の依存の解析に失敗しました' });
+                return;
+            }
+            java = result.data || {};
+            // The windows come back in the order of the files given
+            (java.windows || []).forEach((w: any, i: number) => {
+                if (i < javaFiles.length) w.filePath = javaFiles[i].filePath;
+            });
+        }
+        log(`File mode: ${readable.length} file(s) (${javaFiles.length} Java), ${java?.fileDeps?.length || 0} dependencies, ${missing.length} missing`);
+        reply({ java, others, missing });
+    } catch (error) {
+        logError(`File mode failed: ${error}`);
+        reply({ error: String(error) });
+    }
+}
+
 function resolveAbsoluteFilePath(filePath: string, workspaceRoot: string, jsonFsPath: string): string {
     if (path.isAbsolute(filePath)) {
         return filePath;

@@ -1444,6 +1444,88 @@ export function activate(context: vscode.ExtensionContext) {
         }
     );
 
+    // API Command: file dependency canvas (no UI; called by CallCanvas Viewer「📁 ファイル単位で表示」via executeCommand).
+    // Runs the analyzer with --file-deps: whole-file windows of the given .java files and the written type
+    // references between them (fileDeps). No index (only the given files are parsed). The library classpath is
+    // not resolved: the lines only point at declarations in the project's sources.
+    const analyzeFileDepsCommand = vscode.commands.registerCommand(
+        'javaCallHierarchy.analyzeFileDeps',
+        async (params: {
+            /** Absolute paths of the .java files (the windows come back in this order) */
+            files: string[];
+        }): Promise<{ success: boolean; data?: any; error?: string }> => {
+            try {
+                if (!params || !Array.isArray(params.files) || params.files.length === 0) {
+                    return { success: false, error: 'files is required' };
+                }
+                let projectRoot: string | null = null;
+                for (const f of params.files) {
+                    projectRoot = findProjectRootFromFile(f);
+                    if (projectRoot) break;
+                }
+                if (!projectRoot) {
+                    return { success: false, error: 'Could not find a Java project (pom.xml / build.gradle) for the files' };
+                }
+                const { finalProjectRoot, srcDirs, classDirs } = resolveIndexLayout(projectRoot);
+                if (srcDirs.length === 0) {
+                    return { success: false, error: `No source directories (src/main/java) in ${finalProjectRoot}` };
+                }
+                outputChannel.appendLine(`[API] analyzeFileDeps: ${params.files.length} file(s) in ${finalProjectRoot}`);
+
+                const jarPath = path.join(context.extensionPath, 'resources', 'java-call-hierarchy-analyzer.jar');
+                if (!fs.existsSync(jarPath)) {
+                    return { success: false, error: `Analyzer JAR not found at ${jarPath}` };
+                }
+                const config = vscode.workspace.getConfiguration('javaCallHierarchy');
+                const javaPath = config.get<string>('javaPath') || 'java';
+                const langLevel = config.get<string>('languageLevel') || 'JAVA_21';
+                const outDir = path.join(finalProjectRoot, 'build', 'call-hierarchy-output', 'file-deps');
+                fs.mkdirSync(outDir, { recursive: true });
+                const inputPath = path.join(outDir, 'file-deps-input.json');
+                fs.writeFileSync(inputPath, JSON.stringify({ files: params.files }, null, 2), 'utf8');
+
+                const args = [
+                    '-jar', jarPath,
+                    '--file-deps', inputPath,
+                    '--src', srcDirs.join(','),
+                    '--workspace', finalProjectRoot,
+                    '--lang-level', langLevel,
+                    '--out', outDir
+                ];
+                if (classDirs.length > 0) {
+                    args.push('--classes', classDirs.join(','));
+                }
+
+                const run = await vscode.window.withProgress(
+                    { location: vscode.ProgressLocation.Notification, title: 'File dependencies (Java)', cancellable: false },
+                    async (progress) => {
+                        progress.report({ message: `Analyzing ${params.files.length} file(s)...` });
+                        outputChannel.appendLine('[API] Command: ' + javaPath + ' ' + args.join(' '));
+                        return runJava(javaPath, args, finalProjectRoot);
+                    }
+                );
+                if (run.code !== 0) {
+                    const errors = run.stderr.split('\n').filter(l => l.startsWith('[ERROR]'))
+                        .map(l => l.substring('[ERROR]'.length).trim());
+                    const error = javaRuntimeError(run.stderr)
+                        || (errors.length > 0 ? errors.join('\n') : (run.stderr.trim() || `Analyzer exited with code ${run.code}`));
+                    outputChannel.appendLine(`[API] analyzeFileDeps failed: ${error}`);
+                    return { success: false, error };
+                }
+                const marker = '[FILE_DEPS_FILE]';
+                const line = (run.stderr + '\n' + run.stdout).split('\n').find(l => l.includes(marker));
+                const jsonPath = line ? line.substring(line.indexOf(marker) + marker.length).trim() : path.join(outDir, 'file-deps.json');
+                const data = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+                outputChannel.appendLine(`[API] analyzeFileDeps success: ${data.windows?.length || 0} windows, ${data.fileDeps?.length || 0} dependencies`);
+                return { success: true, data };
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                outputChannel.appendLine(`[API] analyzeFileDeps error: ${message}`);
+                return { success: false, error: message };
+            }
+        }
+    );
+
     // Command: Build Call Index
     const buildIndexCommand = vscode.commands.registerCommand(
         'javaCallHierarchy.buildIndex',
@@ -1707,6 +1789,7 @@ export function activate(context: vscode.ExtensionContext) {
         resolveMethodSignatureCommand,
         analyzeMethodCommand,
         analyzeChangeSetCommand,
+        analyzeFileDepsCommand,
         buildIndexCommand
     );
 }

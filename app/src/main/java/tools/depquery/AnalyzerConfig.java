@@ -38,6 +38,8 @@ class AnalyzerConfig {
     String rootClassFqn = null;
     /** 変更集合キャンバスの入力（変更ファイルと hunk の JSON）。指定時は {@link ChangeSetAnalyzer} で解析する */
     Path changedMethodsPath = null;
+    /** ファイル依存キャンバスの入力（ファイルの一覧の JSON）。指定時は {@link FileDepsAnalyzer} で解析する */
+    Path fileDepsPath = null;
 
     static AnalyzerConfig parse(String[] args) {
         var cfg = new AnalyzerConfig();
@@ -66,6 +68,7 @@ class AnalyzerConfig {
                 case "--build-index" -> cfg.buildIndex = true;
                 case "--resolve-from-index" -> cfg.resolveFromIndexPath = args[++i];
                 case "--changed-methods" -> cfg.changedMethodsPath = Path.of(args[++i]);
+                case "--file-deps" -> cfg.fileDepsPath = Path.of(args[++i]);
                 case "--help", "-h" -> {
                     System.out.println(
                             """
@@ -87,6 +90,7 @@ class AnalyzerConfig {
                                       --build-index       Build call index for faster analysis (incremental update if exists)
                                       --resolve-from-index <file:line>  Resolve method FQN from call index by file path and line number
                                       --changed-methods <input.json>  Change Set Canvas: changed methods and islands from hunks (requires index)
+                                      --file-deps <input.json>  File dependency canvas: whole-file windows and the type references between them
                                       --debug             Enable debug output
                                       --help, -h          Show this help
 

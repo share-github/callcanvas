@@ -762,7 +762,15 @@ function matchResultPath(resultPath: string, inputPaths: string[]): string | nul
  * ファイル単位ウィンドウ（windowType: "file"）を作る。
  * 削除 = base 時点の内容（差分なし）/ バイナリ = 内容なし / それ以外 = 新しい側の全文に hunk を付ける。
  */
-function makeFileWindows(f: ChangeSetFileInput, group: string, opts: { flags?: string[]; label?: string }): any[] {
+/**
+ * The label (and its tooltip) of a file the working tree differs from: the canvas shows the content as of the change set,
+ * and the file has changed since (a later commit) — say it differs from the current file, in plain words (was "作業ツリーと不一致のためグラフ外", cut off and unclear).
+ */
+export const STALE_CONTENT_LABEL = '⚠ 今のファイルと違う（後のコミットで変更）';
+const STALE_CONTENT_TITLE = 'この変更集合の時点の内容です。ファイルはその後に変更されていて、今の内容とは違います。';
+const STALE_CONTENT_TITLE_GRAPH = STALE_CONTENT_TITLE + 'そのため呼び出しのつながりには含めていません。';
+
+function makeFileWindows(f: ChangeSetFileInput, group: string, opts: { flags?: string[]; label?: string; title?: string }): any[] {
     const make = (startLine: number, idKey: string): any => {
         const change: any = { status: f.status };
         if (f.oldPath !== undefined) change.oldPath = f.oldPath;
@@ -804,6 +812,7 @@ function makeFileWindows(f: ChangeSetFileInput, group: string, opts: { flags?: s
     w.code = lines.join('\n');
     if (f.hunks.length > 0) w.diffState = { hunks: f.hunks };
     if (opts.label) w.change.label = opts.label;
+    if (opts.title) w.change.title = opts.title;
     return [finish(w, flags)];
 }
 
@@ -886,14 +895,15 @@ export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeC
         if (e.windows.length === 0) {
             const label = e.inGraph
                 ? undefined
-                : (e.reason === 'worktreeMismatch' ? '作業ツリーと不一致のためグラフ外'
+                : (e.reason === 'worktreeMismatch' ? STALE_CONTENT_LABEL
                     : e.reason === 'notIndexed' ? 'インデックス外（テスト等）'
                     : e.reason === 'analysisFailed' ? (javaOk ? '解析結果に含まれないためグラフ外' : 'Java 解析に失敗したためグラフ外')
                     : undefined);
             const flags: string[] = [];
             if (e.reason === 'notIndexed') flags.push('notIndexed');
             if (!f.worktreeMatches && f.status !== 'deleted' && !f.binary) flags.push('worktreeMismatch');
-            for (const w of makeFileWindows(f, JAVA_BLOCK_ID, { flags, label })) e.windows.push(addWindow(w));
+            const title = e.reason === 'worktreeMismatch' && !e.inGraph ? STALE_CONTENT_TITLE_GRAPH : undefined;
+            for (const w of makeFileWindows(f, JAVA_BLOCK_ID, { flags, label, title })) e.windows.push(addWindow(w));
         }
         // 削除メソッド: グラフに当てたファイルで、base にしか無いメソッド
         if (e.inGraph && (f.status === 'modified' || f.status === 'renamed') && f.baseContent && typeof f.headContent === 'string' && hasRemovedLines(f.hunks)) {
@@ -925,8 +935,8 @@ export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeC
             if (r.reason) e.reason = r.reason;
             e.windows = r.windows;
         } else {
-            const label = (f.status !== 'deleted' && !f.binary && !f.worktreeMatches) ? '作業ツリーと不一致（head 時点の内容）' : undefined;
-            for (const w of makeFileWindows(f, blockGroupId('clientside'), { label })) e.windows.push(addWindow(w));
+            const stale = f.status !== 'deleted' && !f.binary && !f.worktreeMatches;
+            for (const w of makeFileWindows(f, blockGroupId('clientside'), stale ? { flags: ['worktreeMismatch'], label: STALE_CONTENT_LABEL, title: STALE_CONTENT_TITLE_GRAPH } : {})) e.windows.push(addWindow(w));
         }
         entries.set(f.filePath, e);
     }
@@ -936,8 +946,8 @@ export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeC
         if (kind === 'java' || kind === 'clientside') continue;
         for (const f of byBlock[kind]) {
             const e = newEntry(f, kind);
-            const label = (f.status !== 'deleted' && !f.binary && !f.worktreeMatches) ? '作業ツリーと不一致（head 時点の内容）' : undefined;
-            for (const w of makeFileWindows(f, blockGroupId(kind), { label })) e.windows.push(addWindow(w));
+            const stale = f.status !== 'deleted' && !f.binary && !f.worktreeMatches;
+            for (const w of makeFileWindows(f, blockGroupId(kind), stale ? { flags: ['worktreeMismatch'], label: STALE_CONTENT_LABEL, title: STALE_CONTENT_TITLE } : {})) e.windows.push(addWindow(w));
             entries.set(f.filePath, e);
         }
     }

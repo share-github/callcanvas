@@ -930,7 +930,11 @@
           "startLine": 1,
           "status": "modified",
           "source": "head",
-          "label": "作業ツリーと不一致（head 時点の内容）",
+          "flags": [
+            "worktreeMismatch"
+          ],
+          "label": "⚠ 今のファイルと違う（後のコミットで変更）",
+          "title": "この変更集合の時点の内容です。ファイルはその後に変更されていて、今の内容とは違います。そのため呼び出しのつながりには含めていません。",
           "code": "function stale() {}",
           "diffHunks": [
             "+1,1"

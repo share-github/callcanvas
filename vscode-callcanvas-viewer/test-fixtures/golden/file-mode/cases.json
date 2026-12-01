@@ -1,0 +1,829 @@
+[
+  {
+    "label": "同じファイルのメソッドは 1 ウィンドウ・fileDeps が接続（callLine は最初の参照行）・ハイライトとコメントを重ねる・自分自身と知らないウィンドウへの線は引かない",
+    "input": {
+      "methodData": {
+        "autoLayout": false,
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/main/java/c/Controller.java",
+            "displayName": "Controller # run",
+            "startLine": 20,
+            "code": "a",
+            "highlightLines": [
+              22
+            ],
+            "lineComments": {
+              "21": "入口"
+            }
+          },
+          {
+            "id": "w2",
+            "filePath": "src/main/java/p/Service.java",
+            "displayName": "Service # exec",
+            "startLine": 10,
+            "code": "b",
+            "highlightLines": [
+              12
+            ]
+          },
+          {
+            "id": "w3",
+            "filePath": "src/main/java/c/Controller.java",
+            "displayName": "Controller # help",
+            "startLine": 30,
+            "code": "c",
+            "highlightLines": [
+              31,
+              30
+            ],
+            "lineComments": {
+              "21": "重複は先勝ち",
+              "32": "補助"
+            }
+          }
+        ],
+        "connections": [
+          {
+            "from": "w1",
+            "to": "w2",
+            "callLine": 22
+          }
+        ]
+      },
+      "shownIds": [
+        "w1",
+        "w2",
+        "w3"
+      ],
+      "reply": {
+        "java": {
+          "windows": [
+            {
+              "id": "file-1",
+              "filePath": "src/main/java/c/Controller.java",
+              "displayName": "Controller.java",
+              "startLine": 1,
+              "code": "class Controller {}",
+              "windowType": "file",
+              "refs": [
+                {
+                  "line": 14,
+                  "col": 12,
+                  "len": 7,
+                  "symbol": "p.Service"
+                }
+              ]
+            },
+            {
+              "id": "file-2",
+              "filePath": "src/main/java/p/Service.java",
+              "displayName": "Service.java",
+              "startLine": 1,
+              "code": "class Service {}",
+              "windowType": "file"
+            }
+          ],
+          "symbols": {
+            "p.Service": {
+              "kind": "type",
+              "displayName": "Service",
+              "filePath": "src/main/java/p/Service.java",
+              "line": 3,
+              "typeKind": "class"
+            }
+          },
+          "fileDeps": [
+            {
+              "from": "file-1",
+              "to": "file-2",
+              "lines": [
+                14,
+                17
+              ]
+            },
+            {
+              "from": "file-2",
+              "to": "file-2",
+              "lines": [
+                5
+              ]
+            },
+            {
+              "from": "file-2",
+              "to": "file-9",
+              "lines": [
+                6
+              ]
+            }
+          ]
+        },
+        "others": [],
+        "missing": []
+      }
+    },
+    "expected": {
+      "filePaths": [
+        "src/main/java/c/Controller.java",
+        "src/main/java/p/Service.java"
+      ],
+      "requestPaths": [
+        "src/main/java/c/Controller.java",
+        "src/main/java/p/Service.java"
+      ],
+      "javaPaths": [
+        "src/main/java/c/Controller.java",
+        "src/main/java/p/Service.java"
+      ],
+      "data": {
+        "autoLayout": true,
+        "windows": [
+          {
+            "id": "file-1",
+            "filePath": "src/main/java/c/Controller.java",
+            "displayName": "Controller.java",
+            "startLine": 1,
+            "code": "class Controller {}",
+            "windowType": "file",
+            "refs": [
+              {
+                "line": 14,
+                "col": 12,
+                "len": 7,
+                "symbol": "p.Service"
+              }
+            ],
+            "highlightLines": [
+              22,
+              30,
+              31
+            ],
+            "lineComments": {
+              "21": "入口",
+              "32": "補助"
+            }
+          },
+          {
+            "id": "file-2",
+            "filePath": "src/main/java/p/Service.java",
+            "displayName": "Service.java",
+            "startLine": 1,
+            "code": "class Service {}",
+            "windowType": "file",
+            "highlightLines": [
+              12
+            ]
+          }
+        ],
+        "connections": [
+          {
+            "from": "file-1",
+            "to": "file-2",
+            "callLine": 14,
+            "lines": [
+              14,
+              17
+            ]
+          }
+        ],
+        "symbols": {
+          "p.Service": {
+            "kind": "type",
+            "displayName": "Service",
+            "filePath": "src/main/java/p/Service.java",
+            "line": 3,
+            "typeKind": "class"
+          }
+        }
+      },
+      "summary": {
+        "files": 2,
+        "java": 2,
+        "withoutDeps": 0,
+        "deps": 1,
+        "missing": [],
+        "canvasContent": 0,
+        "droppedComments": 0
+      },
+      "methodDataUnchanged": true
+    }
+  },
+  {
+    "label": "Java 以外のファイルは線なしの全文ウィンドウ・読めないファイルは除いて件数に出す・表示していないウィンドウのファイルとコメントは載せない",
+    "input": {
+      "methodData": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "web/app.js",
+            "displayName": "app.js # init",
+            "startLine": 3,
+            "code": "x",
+            "lineComments": {
+              "4": "JS"
+            }
+          },
+          {
+            "id": "w2",
+            "filePath": "src/main/java/p/Service.java",
+            "displayName": "Service # exec",
+            "startLine": 10,
+            "code": "b"
+          },
+          {
+            "id": "w3",
+            "filePath": "src/main/java/p/Hidden.java",
+            "displayName": "Hidden # x",
+            "startLine": 1,
+            "code": "h",
+            "lineComments": {
+              "2": "隠れている"
+            }
+          },
+          {
+            "id": "w4",
+            "filePath": "src/main/java/p/Gone.java",
+            "displayName": "Gone # x",
+            "startLine": 1,
+            "code": "g"
+          }
+        ],
+        "connections": []
+      },
+      "shownIds": [
+        "w1",
+        "w2",
+        "w4"
+      ],
+      "reply": {
+        "java": {
+          "windows": [
+            {
+              "id": "file-1",
+              "filePath": "src/main/java/p/Service.java",
+              "displayName": "Service.java",
+              "startLine": 1,
+              "code": "class Service {}",
+              "windowType": "file"
+            }
+          ],
+          "symbols": {},
+          "fileDeps": []
+        },
+        "others": [
+          {
+            "filePath": "web/app.js",
+            "code": "function init() {}"
+          }
+        ],
+        "missing": [
+          "src/main/java/p/Gone.java"
+        ]
+      }
+    },
+    "expected": {
+      "filePaths": [
+        "web/app.js",
+        "src/main/java/p/Service.java",
+        "src/main/java/p/Gone.java"
+      ],
+      "requestPaths": [
+        "web/app.js",
+        "src/main/java/p/Service.java",
+        "src/main/java/p/Gone.java"
+      ],
+      "javaPaths": [
+        "src/main/java/p/Service.java",
+        "src/main/java/p/Gone.java"
+      ],
+      "data": {
+        "autoLayout": true,
+        "windows": [
+          {
+            "id": "file-other-1",
+            "filePath": "web/app.js",
+            "displayName": "app.js",
+            "startLine": 1,
+            "code": "function init() {}",
+            "windowType": "file",
+            "lineComments": {
+              "4": "JS"
+            }
+          },
+          {
+            "id": "file-1",
+            "filePath": "src/main/java/p/Service.java",
+            "displayName": "Service.java",
+            "startLine": 1,
+            "code": "class Service {}",
+            "windowType": "file"
+          }
+        ],
+        "connections": []
+      },
+      "summary": {
+        "files": 2,
+        "java": 1,
+        "withoutDeps": 1,
+        "deps": 0,
+        "missing": [
+          "src/main/java/p/Gone.java"
+        ],
+        "canvasContent": 0,
+        "droppedComments": 0
+      },
+      "methodDataUnchanged": true
+    }
+  },
+  {
+    "label": "Java が無ければ java は null",
+    "input": {
+      "methodData": {
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "web/app.ts",
+            "displayName": "app.ts # f",
+            "startLine": 1,
+            "code": "y"
+          }
+        ],
+        "connections": []
+      },
+      "shownIds": [
+        "w1"
+      ],
+      "reply": {
+        "java": null,
+        "others": [
+          {
+            "filePath": "web/app.ts",
+            "code": "export function f() {}"
+          }
+        ],
+        "missing": []
+      }
+    },
+    "expected": {
+      "filePaths": [
+        "web/app.ts"
+      ],
+      "requestPaths": [
+        "web/app.ts"
+      ],
+      "javaPaths": [],
+      "data": {
+        "autoLayout": true,
+        "windows": [
+          {
+            "id": "file-other-1",
+            "filePath": "web/app.ts",
+            "displayName": "app.ts",
+            "startLine": 1,
+            "code": "export function f() {}",
+            "windowType": "file"
+          }
+        ],
+        "connections": []
+      },
+      "summary": {
+        "files": 1,
+        "java": 0,
+        "withoutDeps": 1,
+        "deps": 0,
+        "missing": [],
+        "canvasContent": 0,
+        "droppedComments": 0
+      },
+      "methodDataUnchanged": true
+    }
+  },
+  {
+    "label": "変更集合: メソッドのウィンドウの差分（同じファイルの hunks を重複なく合わせる）と差分行のコメント（added / removed）を file ウィンドウに出す・作業ツリーと不一致（head）・削除ファイル（base）・バイナリはキャンバスの内容のまま線なしで出し拡張に訊かない・削除メソッド（base の file ウィンドウ）はファイルを置き換えずそのコメントは数えて出さない",
+    "input": {
+      "methodData": {
+        "autoLayout": false,
+        "windows": [
+          {
+            "id": "m1",
+            "filePath": "src/main/java/o/OrderService.java",
+            "displayName": "OrderService # place",
+            "startLine": 10,
+            "code": "a",
+            "windowType": "method",
+            "change": {
+              "status": "modified",
+              "source": "worktree"
+            },
+            "highlightLines": [
+              11
+            ],
+            "lineComments": {
+              "11": "既存行"
+            },
+            "diffState": {
+              "hunks": [
+                {
+                  "oldStart": 11,
+                  "oldCount": 0,
+                  "newStart": 12,
+                  "newCount": 1,
+                  "lines": [
+                    {
+                      "type": "add",
+                      "content": "added"
+                    }
+                  ]
+                }
+              ],
+              "diffComments": {
+                "added:12": "追加行のコメント",
+                "removed:5": "削除行のコメント"
+              }
+            }
+          },
+          {
+            "id": "d1",
+            "filePath": "src/main/java/o/OrderService.java",
+            "displayName": "OrderService # legacy（削除）",
+            "startLine": 30,
+            "code": "old",
+            "windowType": "file",
+            "change": {
+              "status": "modified",
+              "source": "base",
+              "flags": [
+                "deletedMethod"
+              ]
+            },
+            "highlightLines": [
+              31
+            ],
+            "lineComments": {
+              "31": "旧行のコメント"
+            }
+          },
+          {
+            "id": "o1",
+            "filePath": "src/main/java/o/OrderService.java",
+            "displayName": "OrderService.java",
+            "startLine": 1,
+            "code": "whole",
+            "windowType": "file",
+            "change": {
+              "status": "modified",
+              "source": "worktree"
+            },
+            "diffState": {
+              "hunks": [
+                {
+                  "oldStart": 20,
+                  "oldCount": 2,
+                  "newStart": 22,
+                  "newCount": 0,
+                  "lines": [
+                    {
+                      "type": "remove",
+                      "content": "r1"
+                    },
+                    {
+                      "type": "remove",
+                      "content": "r2"
+                    }
+                  ]
+                },
+                {
+                  "oldStart": 11,
+                  "oldCount": 0,
+                  "newStart": 12,
+                  "newCount": 1,
+                  "lines": [
+                    {
+                      "type": "add",
+                      "content": "added"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "v1",
+            "filePath": "src/main/java/o/Price.java",
+            "displayName": "Price # calc",
+            "startLine": 5,
+            "code": "b",
+            "windowType": "via"
+          },
+          {
+            "id": "f1",
+            "filePath": "src/main/java/n/Notify.java",
+            "displayName": "Notify.java",
+            "startLine": 1,
+            "code": "head 1\nhead 2",
+            "windowType": "file",
+            "change": {
+              "status": "modified",
+              "source": "head",
+              "label": "作業ツリーと不一致（head 時点の内容）",
+              "flags": [
+                "worktreeMismatch"
+              ]
+            },
+            "highlightLines": [
+              1
+            ],
+            "lineComments": {
+              "2": "head のコメント"
+            },
+            "diffState": {
+              "hunks": [
+                {
+                  "oldStart": 1,
+                  "oldCount": 0,
+                  "newStart": 1,
+                  "newCount": 1,
+                  "lines": [
+                    {
+                      "type": "add",
+                      "content": "head 1"
+                    }
+                  ]
+                }
+              ],
+              "diffComments": {
+                "added:1": "head の追加行"
+              }
+            }
+          },
+          {
+            "id": "f2",
+            "filePath": "docs/notes.txt",
+            "displayName": "notes.txt",
+            "startLine": 1,
+            "code": "old note",
+            "windowType": "file",
+            "change": {
+              "status": "deleted",
+              "source": "base",
+              "label": "削除（base 時点の内容）",
+              "flags": [
+                "deleted"
+              ]
+            },
+            "lineComments": {
+              "1": "削除ファイルのコメント"
+            }
+          },
+          {
+            "id": "b1",
+            "filePath": "img/logo.png",
+            "displayName": "logo.png",
+            "startLine": 1,
+            "code": "",
+            "windowType": "file",
+            "change": {
+              "status": "modified",
+              "source": "worktree",
+              "label": "バイナリ（内容は表示しない）",
+              "flags": [
+                "binary"
+              ]
+            }
+          }
+        ],
+        "connections": [
+          {
+            "from": "m1",
+            "to": "v1",
+            "callLine": 12
+          }
+        ]
+      },
+      "shownIds": [
+        "m1",
+        "d1",
+        "o1",
+        "v1",
+        "f1",
+        "f2",
+        "b1"
+      ],
+      "reply": {
+        "java": {
+          "windows": [
+            {
+              "id": "file-1",
+              "filePath": "src/main/java/o/OrderService.java",
+              "displayName": "OrderService.java",
+              "startLine": 1,
+              "code": "worktree order",
+              "windowType": "file"
+            },
+            {
+              "id": "file-2",
+              "filePath": "src/main/java/o/Price.java",
+              "displayName": "Price.java",
+              "startLine": 1,
+              "code": "worktree price",
+              "windowType": "file"
+            }
+          ],
+          "symbols": {},
+          "fileDeps": [
+            {
+              "from": "file-1",
+              "to": "file-2",
+              "lines": [
+                3,
+                12
+              ]
+            }
+          ]
+        },
+        "others": [],
+        "missing": []
+      }
+    },
+    "expected": {
+      "filePaths": [
+        "src/main/java/o/OrderService.java",
+        "src/main/java/o/Price.java",
+        "src/main/java/n/Notify.java",
+        "docs/notes.txt",
+        "img/logo.png"
+      ],
+      "requestPaths": [
+        "src/main/java/o/OrderService.java",
+        "src/main/java/o/Price.java"
+      ],
+      "javaPaths": [
+        "src/main/java/o/OrderService.java",
+        "src/main/java/o/Price.java",
+        "src/main/java/n/Notify.java"
+      ],
+      "data": {
+        "autoLayout": true,
+        "windows": [
+          {
+            "id": "file-1",
+            "filePath": "src/main/java/o/OrderService.java",
+            "displayName": "OrderService.java",
+            "startLine": 1,
+            "code": "worktree order",
+            "windowType": "file",
+            "highlightLines": [
+              11
+            ],
+            "lineComments": {
+              "11": "既存行"
+            },
+            "diffState": {
+              "hunks": [
+                {
+                  "oldStart": 11,
+                  "oldCount": 0,
+                  "newStart": 12,
+                  "newCount": 1,
+                  "lines": [
+                    {
+                      "type": "add",
+                      "content": "added"
+                    }
+                  ]
+                },
+                {
+                  "oldStart": 20,
+                  "oldCount": 2,
+                  "newStart": 22,
+                  "newCount": 0,
+                  "lines": [
+                    {
+                      "type": "remove",
+                      "content": "r1"
+                    },
+                    {
+                      "type": "remove",
+                      "content": "r2"
+                    }
+                  ]
+                }
+              ],
+              "diffComments": {
+                "added:12": "追加行のコメント",
+                "removed:5": "削除行のコメント"
+              }
+            }
+          },
+          {
+            "id": "file-2",
+            "filePath": "src/main/java/o/Price.java",
+            "displayName": "Price.java",
+            "startLine": 1,
+            "code": "worktree price",
+            "windowType": "file"
+          },
+          {
+            "id": "file-canvas-1",
+            "filePath": "src/main/java/n/Notify.java",
+            "displayName": "Notify.java",
+            "startLine": 1,
+            "code": "head 1\nhead 2",
+            "windowType": "file",
+            "change": {
+              "status": "modified",
+              "source": "head",
+              "label": "作業ツリーと不一致（head 時点の内容）",
+              "flags": [
+                "worktreeMismatch"
+              ],
+              "title": "この変更集合の時点の内容です。ファイルはその後に変更されていて、今の内容とは違います。そのため依存の線は引きません。"
+            },
+            "highlightLines": [
+              1
+            ],
+            "lineComments": {
+              "2": "head のコメント"
+            },
+            "diffState": {
+              "hunks": [
+                {
+                  "oldStart": 1,
+                  "oldCount": 0,
+                  "newStart": 1,
+                  "newCount": 1,
+                  "lines": [
+                    {
+                      "type": "add",
+                      "content": "head 1"
+                    }
+                  ]
+                }
+              ],
+              "diffComments": {
+                "added:1": "head の追加行"
+              }
+            }
+          },
+          {
+            "id": "file-canvas-2",
+            "filePath": "docs/notes.txt",
+            "displayName": "notes.txt",
+            "startLine": 1,
+            "code": "old note",
+            "windowType": "file",
+            "change": {
+              "status": "deleted",
+              "source": "base",
+              "label": "削除（base 時点の内容）",
+              "flags": [
+                "deleted"
+              ]
+            },
+            "lineComments": {
+              "1": "削除ファイルのコメント"
+            }
+          },
+          {
+            "id": "file-canvas-3",
+            "filePath": "img/logo.png",
+            "displayName": "logo.png",
+            "startLine": 1,
+            "code": "",
+            "windowType": "file",
+            "change": {
+              "status": "modified",
+              "source": "worktree",
+              "label": "バイナリ（内容は表示しない）",
+              "flags": [
+                "binary"
+              ]
+            }
+          }
+        ],
+        "connections": [
+          {
+            "from": "file-1",
+            "to": "file-2",
+            "callLine": 3,
+            "lines": [
+              3,
+              12
+            ]
+          }
+        ]
+      },
+      "summary": {
+        "files": 5,
+        "java": 2,
+        "withoutDeps": 3,
+        "deps": 1,
+        "missing": [],
+        "canvasContent": 3,
+        "droppedComments": 1
+      },
+      "methodDataUnchanged": true
+    }
+  }
+]

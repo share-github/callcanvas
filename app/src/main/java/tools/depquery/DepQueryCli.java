@@ -324,6 +324,17 @@ public class DepQueryCli {
             return;
         }
 
+        // --file-deps: ファイル依存キャンバスのウィンドウと依存を出力して終了（インデックス不要）
+        if (cfg.fileDepsPath != null) {
+            try {
+                FileDepsAnalyzer.run(cfg);
+            } catch (FileDepsAnalyzer.FileDepsException e) {
+                System.err.println("[ERROR] " + e.getMessage());
+                System.exit(2);
+            }
+            return;
+        }
+
         // === 解析パス開始（build-index / resolve-from-index の early return の後）===
         Files.createDirectories(cfg.outDir);
 

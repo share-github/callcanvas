@@ -268,6 +268,25 @@ const testRegistry = {
         args: (input) => [input],
     },
     // 一言（callcanvas note）を作り直したキャンバスの同じメソッド（filePath + displayName）のウィンドウに引き継ぐ
+    'file-mode': {
+        // 表示中のウィンドウ（shownIds）のファイル → 拡張の返事（reply）でファイル単位のキャンバスを作る。method のキャンバスは変えない
+        fn: (input) => {
+            const before = JSON.stringify(input.methodData);
+            const shown = new Set(input.shownIds);
+            const filePaths = wv.fileModeFilePaths(input.methodData.windows.filter(w => shown.has(w.id)));
+            const built = wv.buildFileModeData(input.methodData, filePaths, input.shownIds, input.reply);
+            const canvasContent = wv.fileModeCanvasContentWindows(input.methodData.windows.filter(w => shown.has(w.id)));
+            return {
+                filePaths,
+                // asked to the extension (toggleFileMode): the canvas-content files are not read from the working tree
+                requestPaths: filePaths.filter(p => !canvasContent.has(p)),
+                javaPaths: filePaths.filter(p => wv.isFileModeJavaPath(p)),
+                ...built,
+                methodDataUnchanged: JSON.stringify(input.methodData) === before,
+            };
+        },
+        args: (input) => [input],
+    },
     'carry-window-notes': {
         fn: ext.carryWindowNotes,
         args: (input) => [input.oldJson, input.newData],

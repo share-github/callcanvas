@@ -74,6 +74,7 @@ function composeAndCheck(input) {
                 o.source = w.change.source;
                 if (w.change.flags) o.flags = w.change.flags;
                 if (w.change.label) o.label = w.change.label;
+                if (w.change.title) o.title = w.change.title;
                 if (w.change.oldPath) o.oldPath = w.change.oldPath;
             }
             o.code = typeof w.code === 'string' ? w.code : '';
@@ -126,6 +127,7 @@ function composeClientside(input) {
                 o.source = w.change.source;
                 if (w.change.flags) o.flags = w.change.flags;
                 if (w.change.label) o.label = w.change.label;
+                if (w.change.title) o.title = w.change.title;
                 if (w.change.oldPath) o.oldPath = w.change.oldPath;
             } else {
                 o.change = null;

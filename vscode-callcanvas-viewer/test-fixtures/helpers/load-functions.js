@@ -597,6 +597,14 @@ function loadWebviewFunctions(settingsOverride) {
         'layoutGroupedWindows',
         'computeGroupFrames',
         'buildWindowChangeDecor',
+        // File mode (表示 → 📁 ファイル単位で表示)
+        'fileModeFilePaths',
+        'isFileModeJavaPath',
+        'fileModeBaseName',
+        'fileModeCanvasContentWindows',
+        'fileModeWindowDiff',
+        'fileModeCanvasContentChange',
+        'buildFileModeData',
         // Canvas filter (windows hidden on the canvas)
         'isWindowShown',
         'normalizeCanvasFilters',
