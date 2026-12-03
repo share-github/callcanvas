@@ -1,0 +1,1 @@
+{ "description": "オーバーロード・メソッドチェーン（複数行）の実行順・ジェネリックメソッド・out 引数・インデクサ・入れ子の型・ローカル関数の中の呼び出し", "file": "src/Sample.Domain/Reports/ReportBuilder.cs", "root": "Sample.Domain.Reports.ReportBuilder#Summarize(IEnumerable<User>)" }

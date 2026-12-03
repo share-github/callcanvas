@@ -31,6 +31,7 @@ const { resolveExtensionDirs, activateExtensions } = require('./extensionHost');
 /** Entry command per language, as registered by the language extensions. */
 const OPEN_COMMANDS = {
     java: 'javaCallHierarchy.openCallCanvasViewer',
+    csharp: 'csCallHierarchy.openCallCanvasViewer',
     javascript: 'jsCallHierarchy.openCallCanvasViewer',
     javascriptreact: 'jsCallHierarchy.openCallCanvasViewer',
     typescript: 'tsCallHierarchy.openCallCanvasViewer',
@@ -281,9 +282,15 @@ function findMultiModuleRoot(module, gitRoot) {
  */
 function detectProjectRoot(startFile) {
     const resolved = path.resolve(startFile);
-    let dir = fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()
-        ? resolved
-        : path.dirname(resolved);
+    const isDirectory = fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+    // .cs ファイルと、ディレクトリ（そこにあるファイルと同じ扱い。build-index / index-hook の cwd）は C# の境界から
+    if (/\.cs$/i.test(resolved) || isDirectory) {
+        const dotnetRoot = detectDotnetRoot(isDirectory ? resolved : path.dirname(resolved));
+        if (dotnetRoot) {
+            return dotnetRoot;
+        }
+    }
+    let dir = isDirectory ? resolved : path.dirname(resolved);
     let nearest = null;
     let gitRoot = null;
     while (true) {
@@ -303,6 +310,31 @@ function detectProjectRoot(startFile) {
         return gitRoot || path.dirname(resolved);
     }
     return findMultiModuleRoot(nearest, gitRoot) || nearest;
+}
+
+/**
+ * C# の境界: startDir から上で最も近いソリューション（.sln / .slnx）のディレクトリ。無ければ最も近い .csproj のディレクトリ。
+ * 拡張はワークスペースより上にソリューションを探しに行かないので、.csproj で止めるとほかのプロジェクトからの呼び出しが出ない
+ */
+function detectDotnetRoot(startDir) {
+    let nearestProject = null;
+    for (let dir = startDir; ; dir = path.dirname(dir)) {
+        let entries = [];
+        try {
+            entries = fs.readdirSync(dir);
+        } catch {
+            entries = [];
+        }
+        if (entries.some(e => /\.(sln|slnx)$/i.test(e))) {
+            return dir;
+        }
+        if (!nearestProject && entries.some(e => /\.csproj$/i.test(e))) {
+            nearestProject = dir;
+        }
+        if (path.dirname(dir) === dir) {
+            return nearestProject;
+        }
+    }
 }
 
 /** The viewer HTML carries the canvas JSON path — use it as the canvas identity. */
@@ -957,7 +989,7 @@ class CallCanvasHost {
                     entry.error = (result && result.error) || 'ライブの変更集合を作り直せませんでした';
                     continue;
                 }
-                entry.error = result.javaError || result.clientsideError || null;
+                entry.error = result.javaError || result.csharpError || result.clientsideError || null;
                 entry.since = result.head;
                 if (result.changed) {
                     entry.pending = {

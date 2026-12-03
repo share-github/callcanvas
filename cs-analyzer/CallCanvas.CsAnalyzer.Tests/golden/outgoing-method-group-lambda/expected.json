@@ -1,0 +1,393 @@
+{
+  "autoLayout": true,
+  "metadata": {
+    "rootDir": "<workspace>",
+    "projectFile": "SampleDotnetApp.sln",
+    "analysis": {
+      "language": "csharp",
+      "root": "Sample.Api.Controllers.UsersController#ActiveNames()",
+      "rootFilePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "rootWindowId": "window-1",
+      "direction": "outgoing",
+      "depth": -1
+    }
+  },
+  "windows": [
+    {
+      "id": "window-1",
+      "displayName": "UsersController # ActiveNames",
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "language": "csharp",
+      "code": "    [HttpGet(\"active\")]\n    public IEnumerable<string> ActiveNames()\n    {\n        return _userService.ListActive().Select(Describe);\n    }",
+      "startLine": 42,
+      "endLine": 46,
+      "refs": [
+        {
+          "line": 45,
+          "col": 15,
+          "len": 12,
+          "symbol": "Sample.Api.Controllers.UsersController#_userService"
+        }
+      ]
+    },
+    {
+      "id": "window-2",
+      "displayName": "IUserService # ListActive",
+      "filePath": "src/Sample.Domain/Services/IUserService.cs",
+      "language": "csharp",
+      "code": "    IEnumerable<User> ListActive();",
+      "startLine": 11,
+      "endLine": 11,
+      "refs": [
+        {
+          "line": 11,
+          "col": 16,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-3",
+      "displayName": "UsersController # Describe",
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "language": "csharp",
+      "code": "    private static string Describe(User user) => $\"{user.Id}: {user.DisplayName}\";",
+      "startLine": 48,
+      "endLine": 48,
+      "refs": [
+        {
+          "line": 48,
+          "col": 35,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 48,
+          "col": 57,
+          "len": 2,
+          "symbol": "Sample.Domain.Models.User#Id"
+        },
+        {
+          "line": 48,
+          "col": 68,
+          "len": 11,
+          "symbol": "Sample.Domain.Models.User#DisplayName"
+        }
+      ]
+    },
+    {
+      "id": "window-4",
+      "displayName": "UserService # ListActive",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "language": "csharp",
+      "code": "    public IEnumerable<User> ListActive()\n    {\n        return _repository.All().Where(u => IsActive(u)).OrderBy(u => u.Name);\n    }",
+      "startLine": 32,
+      "endLine": 35,
+      "refs": [
+        {
+          "line": 32,
+          "col": 23,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 34,
+          "col": 15,
+          "len": 11,
+          "symbol": "Sample.Domain.Services.UserService#_repository"
+        },
+        {
+          "line": 34,
+          "col": 72,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        }
+      ]
+    },
+    {
+      "id": "window-5",
+      "displayName": "User # DisplayName",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "language": "csharp",
+      "code": "    // 計算プロパティ（本体があるのでウィンドウになる）\n    public string DisplayName\n    {\n        get\n        {\n            return Status == UserStatus.Active ? Name : $\"{Name} (suspended)\";\n        }\n    }",
+      "startLine": 21,
+      "endLine": 28,
+      "refs": [
+        {
+          "line": 26,
+          "col": 19,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.User#Status"
+        },
+        {
+          "line": 26,
+          "col": 29,
+          "len": 10,
+          "symbol": "Sample.Domain.Models.UserStatus"
+        },
+        {
+          "line": 26,
+          "col": 40,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.UserStatus#Active"
+        },
+        {
+          "line": 26,
+          "col": 49,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        },
+        {
+          "line": 26,
+          "col": 59,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        }
+      ]
+    },
+    {
+      "id": "window-6",
+      "displayName": "IUserRepository # All",
+      "filePath": "src/Sample.Domain/Repositories/IUserRepository.cs",
+      "language": "csharp",
+      "code": "    IEnumerable<User> All();",
+      "startLine": 11,
+      "endLine": 11,
+      "refs": [
+        {
+          "line": 11,
+          "col": 16,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-7",
+      "displayName": "UserService # IsActive",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "language": "csharp",
+      "code": "    private static bool IsActive(User user) => user.Status == UserStatus.Active;",
+      "startLine": 37,
+      "endLine": 37,
+      "refs": [
+        {
+          "line": 37,
+          "col": 33,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 37,
+          "col": 52,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.User#Status"
+        },
+        {
+          "line": 37,
+          "col": 62,
+          "len": 10,
+          "symbol": "Sample.Domain.Models.UserStatus"
+        },
+        {
+          "line": 37,
+          "col": 73,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.UserStatus#Active"
+        }
+      ]
+    },
+    {
+      "id": "window-8",
+      "displayName": "InMemoryUserRepository # All",
+      "filePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "language": "csharp",
+      "code": "    public IEnumerable<User> All() => _users.Values;",
+      "startLine": 19,
+      "endLine": 19,
+      "refs": [
+        {
+          "line": 19,
+          "col": 23,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 19,
+          "col": 38,
+          "len": 6,
+          "symbol": "Sample.Domain.Repositories.InMemoryUserRepository#_users"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection-1",
+      "from": "window-1",
+      "to": "window-2",
+      "callLine": 45,
+      "callEndLine": 45,
+      "callEndCol": 40
+    },
+    {
+      "id": "connection-2",
+      "from": "window-1",
+      "to": "window-3",
+      "callLine": 45,
+      "callEndLine": 45,
+      "callEndCol": 57
+    },
+    {
+      "id": "connection-3",
+      "from": "window-2",
+      "to": "window-4",
+      "callLine": 11,
+      "callEndLine": 11
+    },
+    {
+      "id": "connection-4",
+      "from": "window-3",
+      "to": "window-5",
+      "callLine": 48,
+      "callEndLine": 48,
+      "callEndCol": 79
+    },
+    {
+      "id": "connection-5",
+      "from": "window-4",
+      "to": "window-6",
+      "callLine": 34,
+      "callEndLine": 34,
+      "callEndCol": 32
+    },
+    {
+      "id": "connection-6",
+      "from": "window-4",
+      "to": "window-7",
+      "callLine": 34,
+      "callEndLine": 34,
+      "callEndCol": 55
+    },
+    {
+      "id": "connection-7",
+      "from": "window-6",
+      "to": "window-8",
+      "callLine": 11,
+      "callEndLine": 11
+    }
+  ],
+  "symbols": {
+    "Sample.Api.Controllers.UsersController#_userService": {
+      "kind": "field",
+      "displayName": "UsersController # _userService",
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "line": 12,
+      "type": "IUserService",
+      "declaringClass": "Sample.Api.Controllers.UsersController",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User": {
+      "kind": "type",
+      "displayName": "User",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 9,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Models.User#DisplayName": {
+      "kind": "field",
+      "displayName": "User # DisplayName",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 22,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Id": {
+      "kind": "field",
+      "displayName": "User # Id",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 13,
+      "type": "int",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Name": {
+      "kind": "field",
+      "displayName": "User # Name",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 15,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Status": {
+      "kind": "field",
+      "displayName": "User # Status",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 19,
+      "type": "UserStatus",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.UserStatus": {
+      "kind": "type",
+      "displayName": "UserStatus",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 3,
+      "typeKind": "enum"
+    },
+    "Sample.Domain.Models.UserStatus#Active": {
+      "kind": "field",
+      "displayName": "UserStatus # Active",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 5,
+      "type": "UserStatus",
+      "declaringClass": "Sample.Domain.Models.UserStatus",
+      "static": true,
+      "final": true,
+      "enumConstant": true,
+      "value": null
+    },
+    "Sample.Domain.Repositories.InMemoryUserRepository#_users": {
+      "kind": "field",
+      "displayName": "InMemoryUserRepository # _users",
+      "filePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "line": 7,
+      "type": "Dictionary<int, User>",
+      "declaringClass": "Sample.Domain.Repositories.InMemoryUserRepository",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Services.UserService#_repository": {
+      "kind": "field",
+      "displayName": "UserService # _repository",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "line": 9,
+      "type": "IUserRepository",
+      "declaringClass": "Sample.Domain.Services.UserService",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    }
+  }
+}

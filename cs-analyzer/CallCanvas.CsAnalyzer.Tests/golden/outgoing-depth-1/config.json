@@ -1,0 +1,1 @@
+{ "description": "--depth 1: 呼び出し先 1 段。interface から実装への接続は段数を使わない", "file": "src/Sample.Api/Controllers/UsersController.cs", "root": "Sample.Api.Controllers.UsersController#Get(int)", "depth": 1 }

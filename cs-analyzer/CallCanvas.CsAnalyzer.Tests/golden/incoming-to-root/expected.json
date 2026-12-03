@@ -1,0 +1,197 @@
+{
+  "autoLayout": true,
+  "metadata": {
+    "rootDir": "<workspace>",
+    "projectFile": "SampleDotnetApp.sln",
+    "analysis": {
+      "language": "csharp",
+      "root": "Sample.Domain.Repositories.InMemoryUserRepository#FindById(int)",
+      "rootFilePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "rootWindowId": "window-1",
+      "direction": "incoming",
+      "depth": -1
+    }
+  },
+  "windows": [
+    {
+      "id": "window-1",
+      "displayName": "InMemoryUserRepository # FindById",
+      "filePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "language": "csharp",
+      "code": "    public User? FindById(int id)\n    {\n        return _users.TryGetValue(id, out var user) ? user : null;\n    }",
+      "startLine": 9,
+      "endLine": 12,
+      "refs": [
+        {
+          "line": 9,
+          "col": 11,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 11,
+          "col": 15,
+          "len": 6,
+          "symbol": "Sample.Domain.Repositories.InMemoryUserRepository#_users"
+        }
+      ]
+    },
+    {
+      "id": "window-2",
+      "displayName": "IUserRepository # FindById",
+      "filePath": "src/Sample.Domain/Repositories/IUserRepository.cs",
+      "language": "csharp",
+      "code": "    User? FindById(int id);",
+      "startLine": 7,
+      "endLine": 7,
+      "refs": [
+        {
+          "line": 7,
+          "col": 4,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-3",
+      "displayName": "UserService # FindUser",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "language": "csharp",
+      "code": "    public User? FindUser(int id)\n    {\n        return _repository.FindById(id);\n    }",
+      "startLine": 18,
+      "endLine": 21,
+      "refs": [
+        {
+          "line": 18,
+          "col": 11,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 20,
+          "col": 15,
+          "len": 11,
+          "symbol": "Sample.Domain.Services.UserService#_repository"
+        }
+      ]
+    },
+    {
+      "id": "window-4",
+      "displayName": "IUserService # FindUser",
+      "filePath": "src/Sample.Domain/Services/IUserService.cs",
+      "language": "csharp",
+      "code": "    User? FindUser(int id);",
+      "startLine": 7,
+      "endLine": 7,
+      "refs": [
+        {
+          "line": 7,
+          "col": 4,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-5",
+      "displayName": "UsersController # Get",
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "language": "csharp",
+      "code": "    /// <summary>\n    /// ユーザーを 1 件返す。\n    /// </summary>\n    [HttpGet(\"{id}\")]\n    public ActionResult<User> Get(int id)\n    {\n        var user = _userService.FindUser(id);\n        if (user == null)\n        {\n            return NotFound();\n        }\n        return user;\n    }",
+      "startLine": 19,
+      "endLine": 31,
+      "refs": [
+        {
+          "line": 23,
+          "col": 24,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 25,
+          "col": 19,
+          "len": 12,
+          "symbol": "Sample.Api.Controllers.UsersController#_userService"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection-1",
+      "from": "window-2",
+      "to": "window-1",
+      "callLine": 7,
+      "callEndLine": 7
+    },
+    {
+      "id": "connection-2",
+      "from": "window-3",
+      "to": "window-2",
+      "callLine": 20,
+      "callEndLine": 20,
+      "callEndCol": 39
+    },
+    {
+      "id": "connection-3",
+      "from": "window-4",
+      "to": "window-3",
+      "callLine": 7,
+      "callEndLine": 7
+    },
+    {
+      "id": "connection-4",
+      "from": "window-5",
+      "to": "window-4",
+      "callLine": 25,
+      "callEndLine": 25,
+      "callEndCol": 44
+    }
+  ],
+  "symbols": {
+    "Sample.Api.Controllers.UsersController#_userService": {
+      "kind": "field",
+      "displayName": "UsersController # _userService",
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "line": 12,
+      "type": "IUserService",
+      "declaringClass": "Sample.Api.Controllers.UsersController",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User": {
+      "kind": "type",
+      "displayName": "User",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 9,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Repositories.InMemoryUserRepository#_users": {
+      "kind": "field",
+      "displayName": "InMemoryUserRepository # _users",
+      "filePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "line": 7,
+      "type": "Dictionary<int, User>",
+      "declaringClass": "Sample.Domain.Repositories.InMemoryUserRepository",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Services.UserService#_repository": {
+      "kind": "field",
+      "displayName": "UserService # _repository",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "line": 9,
+      "type": "IUserRepository",
+      "declaringClass": "Sample.Domain.Services.UserService",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    }
+  }
+}

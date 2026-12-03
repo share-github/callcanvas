@@ -566,7 +566,7 @@ function analyzeSelectedWindowNextLevel() {
     // Check if it's an analyzable file
     const lang = detectLanguage(windowData.filePath);
     if (!windowData.filePath || !lang) {
-        showToast('Java/JS/TSファイルのみ解析可能です', 'warning');
+        showToast('Java/C#/JS/TSファイルのみ解析可能です', 'warning');
         return;
     }
 
@@ -602,7 +602,7 @@ function analyzeSelectedWindowIncomingCalls() {
     // Check if it's an analyzable file
     const lang = detectLanguage(windowData.filePath);
     if (!windowData.filePath || !lang) {
-        showToast('Java/JS/TSファイルのみ解析可能です', 'warning');
+        showToast('Java/C#/JS/TSファイルのみ解析可能です', 'warning');
         return;
     }
     if (lang === 'javascript') {
@@ -639,10 +639,10 @@ function analyzeSelectedWindowToRoot() {
         return;
     }
 
-    // Check if it's an analyzable file (Java only)
+    // Check if it's an analyzable file (Java / C# only)
     const lang = detectLanguage(windowData.filePath);
-    if (!windowData.filePath || lang !== 'java') {
-        showToast('Javaファイルのみ解析可能です', 'warning');
+    if (!windowData.filePath || (lang !== 'java' && lang !== 'csharp')) {
+        showToast('Java / C# ファイルのみ解析可能です', 'warning');
         return;
     }
 
@@ -895,7 +895,8 @@ function mergeCallCanvasData(newData, sourceWindowDisplayName, sourceWindowId) {
                     to: toId,
                     callLine: conn.callLine,
                     callEndLine: conn.callEndLine,
-                    ...(conn.callEndCol != null ? { callEndCol: conn.callEndCol } : {})
+                    ...(conn.callEndCol != null ? { callEndCol: conn.callEndCol } : {}),
+                    ...(conn.dispatch === true ? { dispatch: true } : {})
                 });
             }
         });
@@ -1824,9 +1825,9 @@ function updateArrowsOfWindow(windowId) {
         const fromWindow = windowMap.get(conn.from);
         const toWindow = windowMap.get(conn.to);
         if (!fromWindow || !toWindow || !isWindowShown(fromWindow) || !isWindowShown(toWindow)) return;
-        fragment.appendChild(conn.from === conn.to
+        fragment.appendChild(decorateArrow(conn.from === conn.to
             ? calculateSelfReferenceArrow(fromWindow, index, true, conn.from, null)
-            : calculateArrow(fromWindow, toWindow, index, true, conn.from, conn.to, null));
+            : calculateArrow(fromWindow, toWindow, index, true, conn.from, conn.to, null), conn));
     });
     container.appendChild(fragment);
     renderGroupFrames();
@@ -2495,9 +2496,9 @@ function fileModeFilePaths(windows) {
     return out;
 }
 
-/** The analyzer gives the dependencies of .java files only */
+/** The analyzers give the dependencies of .java and .cs files only (the reply's `java` carries both) */
 function isFileModeJavaPath(filePath) {
-    return /\.java$/i.test(filePath || '');
+    return /\.(java|cs)$/i.test(filePath || '');
 }
 
 function fileModeBaseName(filePath) {
@@ -2710,8 +2711,8 @@ function applyFileModeUI() {
                 + (s.withoutDeps > 0 ? `・依存の線なし ${s.withoutDeps} 件` : '')
                 + (s.missing.length > 0 ? `・読めない ${s.missing.length} 件` : '') + '）保存しません';
             const canvasContent = s.canvasContent || 0;
-            badge.title = 'Java ファイルの型参照（extends / implements・注釈・フィールドやコンストラクタ引数の型 など）で線を引く。'
-                + (s.withoutDeps - canvasContent > 0 ? ` Java 以外のファイル ${s.withoutDeps - canvasContent} 件は線を引きません。` : '')
+            badge.title = 'Java / C# ファイルの型参照（extends / implements・注釈 / 属性・フィールドやコンストラクタ引数の型 など）で線を引く。'
+                + (s.withoutDeps - canvasContent > 0 ? ` Java / C# 以外のファイル ${s.withoutDeps - canvasContent} 件は線を引きません。` : '')
                 + (canvasContent > 0 ? ` 作業ツリーと内容が違うファイル・削除・バイナリ ${canvasContent} 件はキャンバスの内容のまま出し、線を引きません。` : '')
                 + (s.droppedComments > 0 ? ` 削除メソッドのコメント ${s.droppedComments} 件は出しません（今のファイルに無い行）。` : '')
                 + (s.missing.length > 0 ? ` 読めないファイル: ${s.missing.join(', ')}` : '');
@@ -3119,7 +3120,7 @@ function updateDeleteButtonState() {
         }
     }
 
-    // Update analyze-to-root button state (Java only)
+    // Update analyze-to-root button state (Java / C# only)
     const analyzeToRootButton = document.getElementById('analyze-to-root-button');
     if (analyzeToRootButton) {
         const canAnalyze = selectedWindows.size === 1 && selectedConnections.size === 0;
@@ -3129,9 +3130,9 @@ function updateDeleteButtonState() {
             const windowId = Array.from(selectedWindows)[0];
             const windowData = currentData.windows.find(w => w.id === windowId);
             const lang = detectLanguage(windowData?.filePath);
-            if (!windowData || !windowData.filePath || lang !== 'java') {
+            if (!windowData || !windowData.filePath || (lang !== 'java' && lang !== 'csharp')) {
                 analyzeToRootButton.disabled = true;
-                analyzeToRootButton.title = 'Javaファイルのみ解析可能です';
+                analyzeToRootButton.title = 'Java / C# ファイルのみ解析可能です';
             } else {
                 analyzeToRootButton.title = '選択したメソッドの呼び出し元をルートメソッドまで再帰的に解析';
             }
@@ -7292,7 +7293,7 @@ function renderGroupFrames() {
     if (!container) return;
     container.querySelectorAll('.group-frame').forEach(el => el.remove());
     if (!currentData || !hasCanvasGroups(currentData)) return;
-    const KNOWN_KINDS = ['java', 'clientside', 'xml', 'sql', 'other', 'island'];
+    const KNOWN_KINDS = ['java', 'csharp', 'clientside', 'xml', 'sql', 'other', 'island'];
     const fragment = document.createDocumentFragment();
     computeGroupFrames(currentData.groups, currentData.windows).forEach(f => {
         const kind = KNOWN_KINDS.includes(f.kind) ? f.kind : 'other';
@@ -7335,6 +7336,15 @@ function buildWindowChangeDecor(windowData) {
     } else if (wt === 'via') {
         classes.push('window-type-via');
         badges.push({ cls: 'wt-badge wt-via', text: '経由', title: '未変更の中継メソッド（変更メソッドどうしの呼び出し経路の途中）' });
+    }
+    // C#: handlers registered on an event raised outside the source (WinForms button.Click, timer.Tick …) — entry points
+    const triggers = windowData && Array.isArray(windowData.triggers) ? windowData.triggers.filter(t => typeof t === 'string' && t) : [];
+    if (triggers.length > 0) {
+        badges.push({
+            cls: 'wt-badge wt-trigger',
+            text: '⚡ ' + triggers[0] + (triggers.length > 1 ? ' +' + (triggers.length - 1) : ''),
+            title: '入口: フレームワークが発火するイベントに登録されたハンドラ（画面操作・タイマー等）\n' + triggers.join('\n')
+        });
     }
     const change = windowData && windowData.change;
     if (change && typeof change === 'object') {
@@ -7419,6 +7429,7 @@ function applyNestedOmissionsToCodeLines(codeArray, omissions) {
 function detectLanguage(filePath) {
     if (!filePath) return null;
     if (filePath.endsWith('.java')) return 'java';
+    if (filePath.endsWith('.cs')) return 'csharp';
     if (/.(ts|tsx)$/.test(filePath)) return 'typescript';
     if (/.(js|jsx|mjs|cjs)$/.test(filePath)) return 'javascript';
     return null;
@@ -8535,9 +8546,23 @@ function renderArrows(data, container, noAnimation = false) {
         const svg = conn.from === conn.to
             ? calculateSelfReferenceArrow(fromWindow, index, noAnimation, conn.from, elementMap)
             : calculateArrow(fromWindow, toWindow, index, noAnimation, conn.from, conn.to, elementMap);
-        fragment.appendChild(svg);
+        fragment.appendChild(decorateArrow(svg, conn));
     });
     container.appendChild(fragment);
+}
+
+/**
+ * Connection kinds drawn differently: `dispatch` (C#: an event / delegate raise to a handler registered on it —
+ * every handler that may be called at run time, like the override connections) gets its own colour and a tooltip.
+ */
+function decorateArrow(svg, conn) {
+    if (conn && conn.dispatch === true) {
+        svg.classList.add('dispatch');
+        const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+        title.textContent = 'イベント・デリゲート経由（発火したときに呼ばれうる登録先）';
+        svg.appendChild(title);
+    }
+    return svg;
 }
 
 function calculateSelfReferenceArrow(window, index, noAnimation = false, windowId = '', elementMap = null) {

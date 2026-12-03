@@ -1,0 +1,1 @@
+{ "description": "イベント・デリゲートの発火から登録されたハンドラ全部へ（dispatch。?.Invoke・new EventHandler<T>(M)・フィールドの初期化子。ラムダの登録は線にしない）", "file": "src/Sample.Domain/Events/UserRegistry.cs", "root": "Sample.Domain.Events.UserRegistry#Register(string)" }

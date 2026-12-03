@@ -1,6 +1,6 @@
 [
   {
-    "label": "保存名・行で呼び出し階層にする項目・集合キャンバスの判定",
+    "label": "保存名・行で呼び出し階層にする項目（Java / C# / JS / TS ＋行）・集合キャンバスの判定",
     "input": {
       "names": [
         "owner-details",
@@ -32,6 +32,13 @@
         {
           "file": "a.tsx",
           "line": 2
+        },
+        {
+          "file": "src/A.cs",
+          "line": 5
+        },
+        {
+          "file": "src/A.cs"
         }
       ],
       "canvases": [
@@ -65,7 +72,9 @@
         false,
         true,
         false,
-        true
+        true,
+        true,
+        false
       ],
       "isCollectionCanvas": [
         true,

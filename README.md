@@ -1,14 +1,15 @@
 # CallCanvas
 
-Java / JavaScript / TypeScript のメソッド呼び出し階層を静的解析し、キャンバス上にウィンドウとして並べて表示する VS Code 拡張機能セット。
+Java / C# / JavaScript / TypeScript のメソッド呼び出し階層を静的解析し、キャンバス上にウィンドウとして並べて表示する VS Code 拡張機能セット。
 
 ## 同梱物
 
 | パス | 内容 |
 |---|---|
-| `release/*.vsix` | ビルド済み拡張 4 個（下表）。バージョンはファイル名に含まない |
+| `release/*.vsix` | ビルド済み拡張 5 個（下表）。バージョンはファイル名に含まない |
 | `.vscode/settings.json` | 推奨設定の例（解析深さ・Java 言語レベル・Viewer 表示など） |
 | `app/` | Java 解析器のソース（ビルド済み JAR は `vscode-java-call-hierarchy/resources/` に同梱） |
+| `cs-analyzer/` | C# 解析器（Roslyn）のソース（ビルド済みのものは C# の VSIX に同梱） |
 | `vscode-*/` | 各拡張のソース |
 | `callcanvas-nvim/` | VS Code を使わず **Neovim + ブラウザ**で同じ Viewer を動かすホスト（下記「Neovim から使う」） |
 
@@ -18,6 +19,7 @@ Java / JavaScript / TypeScript のメソッド呼び出し階層を静的解析�
 | `release/java-call-hierarchy.vsix` | `share-github.java-call-hierarchy` | Java の呼び出し解析 |
 | `release/javascript-call-hierarchy.vsix` | `share-github.javascript-call-hierarchy` | JavaScript / HTML・JSP 内スクリプトの呼び出し解析 |
 | `release/typescript-call-hierarchy.vsix` | `share-github.typescript-call-hierarchy` | TypeScript / TSX の呼び出し解析 |
+| `release/csharp-call-hierarchy.vsix` | `share-github.csharp-call-hierarchy` | C# の呼び出し解析（SDK スタイルの .NET プロジェクト・Windows では .NET Framework の旧形式も） |
 
 Viewer と、対象言語の解析拡張を入れる。全部入れても問題ない。
 
@@ -25,6 +27,8 @@ Viewer と、対象言語の解析拡張を入れる。全部入れても問題�
 
 - VS Code 1.85 以上（Cursor / Windsurf など VS Code 互換エディタも可。CLI 名を `code` から `cursor` / `windsurf` に置き換える）
 - Java 解析を使う場合: **Java 25 以上**の実行環境（`java` が PATH にあるか、`javaCallHierarchy.javaPath` で指定）。解析対象プロジェクトの Java バージョンとは別
+- C# 解析を使う場合: **.NET 10 以上の SDK**（`dotnet` が PATH・`DOTNET_ROOT`・`~/.dotnet` にあるか、`csCallHierarchy.dotnetPath` で指定）。対象は SDK スタイルの .NET プロジェクト（`<Project Sdk="...">` の csproj）で、`dotnet restore` 済みであること。
+  .NET Framework の旧形式の csproj（WinForms 等）は **Windows のみ**で、加えて Visual Studio 2022 か Build Tools 2022 が必要（MSBuild で参照を解決する。ビルドはしない）。`packages.config` のプロジェクトは `nuget restore` 済みであること
 
 ## VSIX のインストール
 
@@ -34,7 +38,8 @@ Viewer と、対象言語の解析拡張を入れる。全部入れても問題�
 code --install-extension release/callcanvas-viewer.vsix --force \
   && code --install-extension release/java-call-hierarchy.vsix --force \
   && code --install-extension release/javascript-call-hierarchy.vsix --force \
-  && code --install-extension release/typescript-call-hierarchy.vsix --force
+  && code --install-extension release/typescript-call-hierarchy.vsix --force \
+  && code --install-extension release/csharp-call-hierarchy.vsix --force
 ```
 
 - `--force` を付けると、インストール済みでも上書き更新される（初回でも付けてよい）
@@ -43,7 +48,7 @@ code --install-extension release/callcanvas-viewer.vsix --force \
 確認:
 
 ```bash
-code --list-extensions --show-versions | grep -E "callcanvas-viewer|java-call-hierarchy|javascript-call-hierarchy|typescript-call-hierarchy"
+code --list-extensions --show-versions | grep -E "callcanvas-viewer|java-call-hierarchy|javascript-call-hierarchy|typescript-call-hierarchy|csharp-call-hierarchy"
 ```
 
 devcontainer で使う場合は、`devcontainer.json` の `customizations.vscode.extensions` に VSIX のパス（例: `${containerWorkspaceFolder}/<このリポジトリの配置先>/release/callcanvas-viewer.vsix`）を列挙する。
@@ -54,7 +59,8 @@ devcontainer で使う場合は、`devcontainer.json` の `customizations.vscode
 code --uninstall-extension share-github.callcanvas-viewer \
   && code --uninstall-extension share-github.java-call-hierarchy \
   && code --uninstall-extension share-github.javascript-call-hierarchy \
-  && code --uninstall-extension share-github.typescript-call-hierarchy
+  && code --uninstall-extension share-github.typescript-call-hierarchy \
+  && code --uninstall-extension share-github.csharp-call-hierarchy
 ```
 
 ## .vscode/settings.json の導入
@@ -112,6 +118,14 @@ code --uninstall-extension share-github.callcanvas-viewer \
 
 Java ではクラス宣言行にカーソルを置くとクラス単位で解析する（初回はインデックス構築の完了を待つ）。
 
+C#（`.cs`）は `CallCanvas: Open Viewer with File (C#)`。読むのはファイルから上で最も近いソリューション（`.sln` / `.slnx`）、
+無ければ最も近い `.csproj`（`csCallHierarchy.projectPath` で指定もできる）。interface / abstract / virtual への呼び出しは宣言から実装へも線を引く。
+Analyze Next Level・呼び出し元・ルートまで解析・ルート再解析・定義へ移動（Ctrl/⌘+クリック）・ファイル単位の表示の型参照の線・変更集合・集合キャンバスに対応。
+クラス単位の解析には対応していない。解析器は常駐し、2 回目からはソリューションの読み込みを待たない。
+イベント・デリゲート（`x.Click += OnClick` など）は、発火する場所から登録されうるハンドラ全部へ紫の矢印でつなぐ（ラムダの登録は対象外）。
+フレームワークのイベント（ボタンの Click など）に登録したハンドラには入口の印（⚡）が付く。
+UTF-8 でないソース（Shift_JIS 等）は Windows のシステムの文字コードで読む（変更集合・ファイルパネルも同じ）。
+
 ### 変更集合キャンバス（コミット / ワークベンチ / 範囲の変更を 1 枚に）
 
 コマンドパレット → **`CallCanvas: Open Change Set`** で「📝 コミット」か「📄 ワークベンチ（未コミットの変更）」か「🔀 範囲」を選ぶと、
@@ -119,7 +133,8 @@ Java ではクラス宣言行にカーソルを置くとクラス単位で解析
 （先頭は今のブランチ）→ 2 つが分岐しているときだけ「分岐点から（`A...B`。PR と同じ）」か「直接比較（`A..B`）」。
 候補に無い rev は「✏️ 入力する…」で入力する（`A..B` = `git diff A B`、`A...B` = `git diff A...B`＝merge-base から B まで）。
 
-- 変更ファイルは拡張子で java / clientside（HTML 系テンプレートと JS・TS）/ xml / sql / other の枠に分かれる。枠どうしは結ばない
+- 変更ファイルは拡張子で java / csharp / clientside（HTML 系テンプレートと JS・TS）/ xml / sql / other の枠に分かれる。枠どうしは結ばない
+- C# は C# 拡張の解析で変更メソッドをまとめる（interface の宣言は「経由」。共通の呼び出し元（合流点）は作らない）
 - Java は変更メソッドを呼び出し関係でまとめ、間にある未変更のメソッドは「経由」、共通の呼び出し元は「合流点」として描く
   （Java の呼び出しインデックスを使う）
 - clientside は JS / TS 拡張の解析で変更関数をまとめ、テンプレートは include でつなぐ
@@ -138,14 +153,18 @@ Java ではクラス宣言行にカーソルを置くとクラス単位で解析
 
 - Neovim 0.10 以上、Node.js 18 以上
 - Java 解析を使う場合: Java 25 以上
+- C# 解析を使う場合: .NET 10 以上の SDK（解析対象は `dotnet restore` 済みの SDK スタイルのプロジェクト）。
+  .NET Framework の旧形式の csproj（WinForms 等）は Windows の Neovim から使う（Visual Studio 2022 か Build Tools 2022 も必要。手順は `callcanvas-nvim/README.md` の「Windows ネイティブ」）
 - **拡張がビルド済みであること**（`out/` はリポジトリに含まれないため、下記のいずれか）
 
 ```bash
 # a) このリポジトリでビルドする
 for d in vscode-java-call-hierarchy vscode-javascript-call-hierarchy \
-         vscode-typescript-call-hierarchy vscode-callcanvas-viewer; do
+         vscode-typescript-call-hierarchy vscode-csharp-call-hierarchy vscode-callcanvas-viewer; do
   (cd "$d" && npm install && npm run compile)
 done
+# C# は解析器も置く（.NET 10 SDK が必要）
+(cd vscode-csharp-call-hierarchy && npm run build-analyzer)
 
 # b) すでに VSIX をインストール済みなら何もしなくてよい
 #    (~/.vscode/extensions/share-github.* を自動検出する)
@@ -350,8 +369,10 @@ AI（Claude Code）の作業をライブで追う（ライブ変更集合）:
 
 1. ユーザーに、どのエディタの CLI（`code` / `cursor` / `windsurf`）を使うかと、解析対象プロジェクトのパスを確認する
 2. 「VSIX のインストール」のコマンドを、このリポジトリのルートで実行する
-3. `--list-extensions` で 4 拡張（または必要な分）が入ったことを確認する
-4. Java を解析する場合は `java -version` が 25 以上か確認する。足りなければユーザーに伝え、`javaCallHierarchy.javaPath` の設定を提案する
+3. `--list-extensions` で 5 拡張（または必要な分）が入ったことを確認する
+4. Java を解析する場合は `java -version` が 25 以上か確認する。足りなければユーザーに伝え、`javaCallHierarchy.javaPath` の設定を提案する。
+   C# を解析する場合は `dotnet --list-sdks` に 10 以上があるか確認する。対象プロジェクトが restore 済み（各 csproj の `obj/project.assets.json`）でなければ、ユーザーに確認してから `dotnet restore` を実行する。
+   .NET Framework の旧形式の csproj なら Windows であることと、`vswhere`（`%ProgramFiles(x86)%\Microsoft Visual Studio\Installerswhere.exe`）で MSBuild のある VS / Build Tools が見つかるかを確認し、`packages.config` があれば `nuget restore` 済みか（`packages/<id>.<版>`）を確かめる
 5. 「.vscode/settings.json の導入」に従って、対象プロジェクトに設定を入れる。既存の設定ファイルは上書きしない。`javaCallHierarchy.languageLevel` は対象プロジェクトの Java バージョン（`pom.xml` / `build.gradle` など）に合わせる
 6. ユーザーにウィンドウの再読み込みを依頼する
 7. Neovim で AI の作業をライブで追う（ライブ変更集合）・AI の編集に合わせて呼び出しインデックスを自動更新するなら Claude Code の hook が必要。`~/.claude/settings.json` を書き換えるので、

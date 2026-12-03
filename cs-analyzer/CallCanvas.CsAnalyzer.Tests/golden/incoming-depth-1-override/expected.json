@@ -1,0 +1,85 @@
+{
+  "autoLayout": true,
+  "metadata": {
+    "rootDir": "<workspace>",
+    "projectFile": "SampleDotnetApp.sln",
+    "analysis": {
+      "language": "csharp",
+      "root": "Sample.Domain.Notifications.NotifierBase#Format(string)",
+      "rootFilePath": "src/Sample.Domain/Notifications/NotifierBase.cs",
+      "rootWindowId": "window-1",
+      "direction": "incoming",
+      "depth": 1
+    }
+  },
+  "windows": [
+    {
+      "id": "window-1",
+      "displayName": "NotifierBase # Format",
+      "filePath": "src/Sample.Domain/Notifications/NotifierBase.cs",
+      "language": "csharp",
+      "code": "    protected virtual string Format(string message)\n    {\n        return message.Trim();\n    }",
+      "startLine": 11,
+      "endLine": 14
+    },
+    {
+      "id": "window-2",
+      "displayName": "EmailNotifier # Format",
+      "filePath": "src/Sample.Domain/Notifications/EmailNotifier.cs",
+      "language": "csharp",
+      "code": "    protected override string Format(string message)\n    {\n        return \"[mail] \" + base.Format(message);\n    }",
+      "startLine": 5,
+      "endLine": 8
+    },
+    {
+      "id": "window-3",
+      "displayName": "NotifierBase # NotifyAsync",
+      "filePath": "src/Sample.Domain/Notifications/NotifierBase.cs",
+      "language": "csharp",
+      "code": "    public async Task NotifyAsync(string to, string message)\n    {\n        var body = Format(message);\n        await SendAsync(to, body);\n    }",
+      "startLine": 5,
+      "endLine": 9
+    },
+    {
+      "id": "window-4",
+      "displayName": "INotifier # NotifyAsync",
+      "filePath": "src/Sample.Domain/Notifications/INotifier.cs",
+      "language": "csharp",
+      "code": "    Task NotifyAsync(string to, string message);",
+      "startLine": 5,
+      "endLine": 5
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection-1",
+      "from": "window-2",
+      "to": "window-1",
+      "callLine": 7,
+      "callEndLine": 7,
+      "callEndCol": 47
+    },
+    {
+      "id": "connection-2",
+      "from": "window-3",
+      "to": "window-1",
+      "callLine": 7,
+      "callEndLine": 7,
+      "callEndCol": 34
+    },
+    {
+      "id": "connection-3",
+      "from": "window-1",
+      "to": "window-2",
+      "callLine": 11,
+      "callEndLine": 11
+    },
+    {
+      "id": "connection-4",
+      "from": "window-4",
+      "to": "window-3",
+      "callLine": 5,
+      "callEndLine": 5
+    }
+  ]
+}

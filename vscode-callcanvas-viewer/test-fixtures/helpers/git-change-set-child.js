@@ -20,9 +20,11 @@ process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'test';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
 process.env.GIT_AUTHOR_DATE = process.env.GIT_COMMITTER_DATE = '2026-01-01T00:00:00Z';
 
-function loadGitUtils() {
+// src/*.ts をその場でトランスパイルして読む（src の中の相対 import も同じく。1 ファイル 1 インスタンス）
+const tsModules = new Map();
+function loadTs(file) {
+    if (tsModules.has(file)) return tsModules.get(file).exports;
     const ts = require(path.join(ROOT, 'node_modules/typescript'));
-    const file = path.join(ROOT, 'src/gitUtils.ts');
     const js = ts.transpileModule(fs.readFileSync(file, 'utf-8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
         fileName: file,
@@ -30,12 +32,23 @@ function loadGitUtils() {
     const m = new Module(file);
     m.filename = file;
     m.paths = Module._nodeModulePaths(path.dirname(file));
-    m.require = (id) => (id === 'vscode' ? {} : require(id));
+    m.require = (id) => {
+        if (id === 'vscode') return {};
+        if (id.startsWith('./') || id.startsWith('../')) return loadTs(path.resolve(path.dirname(file), id) + '.ts');
+        return require(id);
+    };
+    tsModules.set(file, m);
     m._compile(js, file);
     return m.exports;
 }
 
-const g = loadGitUtils();
+const g = loadTs(path.join(ROOT, 'src/gitUtils.ts'));
+const sourceText = loadTs(path.join(ROOT, 'src/sourceText.ts'));
+
+// Shift_JIS（CRLF）のソースの 3 つの版（Node は Shift_JIS に書けないのでバイト列で持つ）
+const SJIS_V1 = Buffer.from('636c61737320526563656970740d0a7b0d0a202020202f2f208be08a7a82cc955c8b4c0d0a20202020737472696e6720466f726d61742829207b2072657475726e2022897e223b207d0d0a7d0d0a', 'hex');
+const SJIS_V2 = Buffer.from('636c61737320526563656970740d0a7b0d0a202020202f2f208be08a7a82cc955c8b4c816990c58d9e816a0d0a20202020737472696e6720466f726d61742829207b2072657475726e2022897e816990c58d9e816a223b207d0d0a7d0d0a', 'hex');
+const SJIS_V3 = Buffer.from('636c61737320526563656970740d0a7b0d0a202020202f2f208be08a7a82cc955c8b4c816990c58d9e8145925b909490d882e88ecc82c4816a0d0a20202020737472696e6720466f726d61742829207b2072657475726e2022897e816990c58d9e816a223b207d0d0a7d0d0a', 'hex');
 
 // ---- 一時リポジトリ ----
 const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'callcanvas-gitcs-')));
@@ -280,6 +293,7 @@ const scenarios = {
     'classify-block'() {
         const paths = [
             'src/main/java/a/Foo.java', 'A.JAVA',
+            'src/Api/UsersController.cs', 'B.CS', 'tools/build.csx',
             'web/index.html', 'web/x.htm', 'web/f.xhtml', 'WEB-INF/a.jsp', 'WEB-INF/b.jspf', 'WEB-INF/c.jspx', 'WEB-INF/t.tag',
             'tpl/a.ftl', 'tpl/b.ftlh', 'view/page.mayaa', 'tpl/c.vm', 'templates/order.th.html', 'x.thymeleaf',
             'a.js', 'b.jsx', 'c.mjs', 'd.cjs', 'e.ts', 'f.tsx', 'g.d.ts', 'h.mts', 'i.vue',
@@ -301,6 +315,42 @@ const scenarios = {
         const byBlock = Object.fromEntries(Object.entries(grouped).map(([k, v]) => [k, v.map(f => f.filePath)]));
         const total = Object.values(grouped).reduce((a, v) => a + v.length, 0);
         return { inputCount: list.length, total, byBlock };
+    },
+    async 'non-utf8'() {
+        // .NET Framework 時代の Shift_JIS のソース: 差分の行・git show の内容・作業ツリーの内容が化けない。
+        // UTF-8 のファイルと同じ差分に混ざっても行ごとに読む。ANSI コードページは環境で違うので shift_jis に固定する
+        sourceText.setFallbackEncodingForTest('shift_jis');
+        const r = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'callcanvas-sjis-')));
+        try {
+            const rg = (...args) => execFileSync('git', args, { cwd: r, encoding: 'utf-8' }).trim();
+            const w = (rel, buf) => { const p = path.join(r, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, buf); };
+            rg('init', '-q', '-b', 'main');
+            w('Receipt.cs', SJIS_V1);
+            w('Notes.cs', Buffer.from('// メモ\nclass Notes {}\n', 'utf-8'));
+            rg('add', '.');
+            rg('commit', '-q', '-m', 'v1');
+            w('Receipt.cs', SJIS_V2);
+            w('Notes.cs', Buffer.from('// メモ（更新）\nclass Notes {}\n', 'utf-8'));
+            rg('commit', '-q', '-am', 'v2');
+            const head = rg('rev-parse', 'HEAD');
+            const range = await g.resolveChangeSetTarget(r, { kind: 'commit', commit: head });
+            const files = await g.getChangeSetFiles(r, range);
+            // 作業ツリー（ワークベンチ）の Shift_JIS
+            w('Receipt.cs', SJIS_V3);
+            const wb = await g.resolveChangeSetTarget(r, { kind: 'workbench' });
+            const wbFiles = await g.getChangeSetFiles(r, wb);
+            return {
+                commitFiles: files.map(f => ({ filePath: f.filePath, hunks: f.hunks })),
+                base: await g.getBaseContent(r, range, 'Receipt.cs'),
+                head: await g.getHeadContent(r, range, 'Receipt.cs'),
+                workbenchHunks: wbFiles.map(f => ({ filePath: f.filePath, hunks: f.hunks })),
+                worktree: await g.getHeadContent(r, wb, 'Receipt.cs'),
+                bom: sourceText.decodeSource(Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('円', 'utf-8')])),
+            };
+        } finally {
+            sourceText.setFallbackEncodingForTest(null);
+            fs.rmSync(r, { recursive: true, force: true });
+        }
     },
     async 'live'() {
         // ライブ: 専用の一時リポジトリ（ほかのシナリオの作業ツリーを変えない）

@@ -61,5 +61,19 @@
       "filePath": null
     },
     "expected": null
+  },
+  {
+    "label": "C# file",
+    "input": {
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs"
+    },
+    "expected": "csharp"
+  },
+  {
+    "label": "C# script (.csx) is not analyzed",
+    "input": {
+      "filePath": "tools/build.csx"
+    },
+    "expected": null
   }
 ]

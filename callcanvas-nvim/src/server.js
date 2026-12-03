@@ -25,6 +25,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
 const { canvasBaseDir } = require('./comments');
+const { readSourceFile } = require('./sourceText');
 
 const CONTENT_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -707,7 +708,8 @@ class ViewerServer {
         }
         let text;
         try {
-            text = fs.readFileSync(resolved, 'utf8');
+            // UTF-8 でないソース（.NET Framework 時代の Shift_JIS 等）は C# の解析器と同じ規則で読む
+            text = readSourceFile(resolved);
         } catch (error) {
             this.json(res, 500, { ok: false, error: String(error.message || error) });
             return;
@@ -716,7 +718,8 @@ class ViewerServer {
         this.json(res, 200, {
             ok: true,
             path: resolved,
-            relPath: path.relative(this.fileRoot, resolved),
+            // 表示用。Windows でも / で区切る（キャンバスの filePath と同じ書き方）
+            relPath: path.relative(this.fileRoot, resolved).split(path.sep).join('/'),
             line,
             text
         });

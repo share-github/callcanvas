@@ -18,6 +18,7 @@ import {
     classifyBlock, getChangeSetFiles, getFileAtRevision, getWorktreeMatchMap, resolveChangeSetTarget
 } from './gitUtils';
 import { detectAnalysisLanguage } from './methodExtractor';
+import { readSourceFile } from './sourceText';
 
 /** 合成への入力 1 ファイル分（git 層の ChangedFile に内容と判定を足したもの） */
 export type ChangeSetFileInput = ChangedFile & {
@@ -58,6 +59,8 @@ export type ComposeChangeSetParams = {
     java: JavaChangeSetResult | null;
     /** clientside の解析結果（JS/TS 拡張の既存 API を呼んだ結果）。clientside の解析対象が無い・未実行なら null */
     clientside?: ClientsideChangeSetResult | null;
+    /** C# の解析結果（C# 拡張の既存 API を呼んだ結果。形は clientside と同じ、include 辺は無い）。対象が無い・未実行なら null */
+    csharp?: ClientsideChangeSetResult | null;
     /** 解析器のウィンドウの filePath を、ほかのウィンドウと同じ基準（リポジトリのトップレベル相対）にそろえる */
     normalizeFilePath?: (filePath: string) => string;
 };
@@ -68,13 +71,15 @@ export type ComposeChangeSetResult = {
     javaError?: string;
     /** clientside の解析に失敗したファイルがあり、ファイル単位で出したときの理由 */
     clientsideError?: string;
+    /** C# の解析に失敗したファイルがあり、ファイル単位で出したときの理由 */
+    csharpError?: string;
 };
 
 const JAVA_BLOCK_ID = 'blk-java';
-const CLIENTSIDE_BLOCK_ID = 'blk-clientside';
 
 export const BLOCK_LABELS: Record<BlockKind, string> = {
     java: 'Java',
+    csharp: 'C#',
     clientside: 'Clientside (HTML/JS/TS)',
     xml: 'XML',
     sql: 'SQL',
@@ -311,8 +316,8 @@ export function findDeletedMethods(baseContent: string, newContent: string): Jav
 /** clientside の解析への入力 1 ファイル（JS/TS の関数解決か、テンプレートの include 辺の取得） */
 export type ClientsideRequestFile = {
     path: string;
-    /** javascript → jsCallHierarchy.*、typescript → tsCallHierarchy.*（viewer の detectAnalysisLanguage と同じ使い分け）、template → include 辺だけ */
-    kind: 'javascript' | 'typescript' | 'template';
+    /** javascript → jsCallHierarchy.*、typescript → tsCallHierarchy.*、csharp → csCallHierarchy.*（viewer の detectAnalysisLanguage と同じ使い分け）、template → include 辺だけ */
+    kind: 'javascript' | 'typescript' | 'csharp' | 'template';
     /** 関数を解決する行（JS/TS のみ。hunk が触れる新側の行） */
     lines: number[];
 };
@@ -365,6 +370,19 @@ export function buildClientsideRequest(files: ChangeSetFileInput[]): ClientsideR
         } else {
             res.push({ path: f.filePath, kind: 'template', lines: [] });
         }
+    }
+    return res;
+}
+
+/** 解析に回す C# のファイル（clientside と同じく、削除・バイナリ・作業ツリー不一致は回さない） */
+export function buildCsharpRequest(files: ChangeSetFileInput[]): ClientsideRequestFile[] {
+    const res: ClientsideRequestFile[] = [];
+    for (const f of files) {
+        if (classifyBlock(f.filePath) !== 'csharp') continue;
+        if (f.status === 'deleted' || f.binary || !f.worktreeMatches) continue;
+        const lines = new Set<number>();
+        for (const h of f.hunks) for (const l of hunkTouchedLines(h)) if (l > 0) lines.add(l);
+        res.push({ path: f.filePath, kind: 'csharp', lines: Array.from(lines).sort((a, b) => a - b) });
     }
     return res;
 }
@@ -425,8 +443,13 @@ type ClientsideComposeOutput = {
     /** 入力 path → この合成で作ったウィンドウ ID・inGraph・reason */
     files: Map<string, { inGraph: boolean; reason?: string; windows: string[] }>;
     symbolIndex?: Record<string, any>;
+    /** 定義へ移動の symbols（C# 拡張の結果。先勝ち） */
+    symbols?: Record<string, any>;
     error?: string;
 };
+
+/** 既存 API（下向きの analyzeMethod）で島を作るブロック: clientside（JS/TS・テンプレート）と csharp（C#） */
+type CallBlock = 'clientside' | 'csharp';
 
 /**
  * clientside ブロックの合成。Java の島（ChangeSetAnalyzer）と同じ考え方:
@@ -441,7 +464,11 @@ function composeClientside(
     result: ClientsideChangeSetResult | null | undefined,
     norm: (p: string) => string,
     addCanvasWindow: (w: any) => string,
+    block: CallBlock = 'clientside',
 ): ClientsideComposeOutput {
+    // C# も同じ合成（C# 拡張の resolveMethodSignatures / analyzeMethod の結果。テンプレートは無い）。ブロックと島の ID だけ分ける
+    const CLIENTSIDE_BLOCK_ID = blockGroupId(block);
+    const islandPrefix = block === 'csharp' ? 'csharp-isl-' : 'cs-isl-';
     const out: ClientsideComposeOutput = { groups: [], connections: [], files: new Map() };
     const created = new Map<string, any>();
     const addWindow = (w: any): string => {
@@ -449,7 +476,7 @@ function composeClientside(
         created.set(id, w);
         return id;
     };
-    const requested = new Map<string, ClientsideRequestFile>(buildClientsideRequest(files).map(r => [r.path, r]));
+    const requested = new Map<string, ClientsideRequestFile>((block === 'csharp' ? buildCsharpRequest(files) : buildClientsideRequest(files)).map(r => [r.path, r]));
     const errors: string[] = [];
     const lineSigs = (result && result.lineSignatures) || {};
     const analyses = (result && result.analyses) || {};
@@ -464,7 +491,7 @@ function composeClientside(
         if (!req || req.kind === 'template') continue;
         const sigs = lineSigs[f.filePath];
         if (!result || !sigs) {
-            const why = (result && result.errors && result.errors[f.filePath]) || (result ? '関数を解決できませんでした' : `${req.kind === 'typescript' ? 'TypeScript' : 'JavaScript'} Call Hierarchy 拡張がありません`);
+            const why = (result && result.errors && result.errors[f.filePath]) || (result ? '関数を解決できませんでした' : `${req.kind === 'typescript' ? 'TypeScript' : req.kind === 'csharp' ? 'C#' : 'JavaScript'} Call Hierarchy 拡張がありません`);
             errors.push(`${f.filePath}: ${why}`);
             continue;
         }
@@ -540,7 +567,7 @@ function composeClientside(
     const islandOf = new Map<string, string>();
     let islandNo = 0;
     for (const members of components.values()) {
-        const id = `cs-isl-${++islandNo}`;
+        const id = `${islandPrefix}${++islandNo}`;
         for (const m of members) islandOf.set(m, id);
         const first = seeds.get(members[0])!;
         const name = (first.graph.nodes.get(first.key) || {}).displayName || first.key;
@@ -683,7 +710,7 @@ function composeClientside(
             const r = tfind(p);
             if (!tplLinks.some(l => tfind(l.path[0]) === r)) continue;
             if (!tplIsland.has(r)) {
-                const id = `cs-isl-${++islandNo}`;
+                const id = `${islandPrefix}${++islandNo}`;
                 tplIsland.set(r, id);
                 out.groups.push({ id, kind: 'island', parent: CLIENTSIDE_BLOCK_ID, label: `島 ${islandNo}: ${baseName(r)} …` });
             }
@@ -720,14 +747,20 @@ function composeClientside(
         }
     }
 
-    // TS 拡張の定数表（symbolIndex）は既存の合流と同じく先勝ちで取り込む
+    // TS 拡張の定数表（symbolIndex）・C# 拡張の symbols は既存の合流と同じく先勝ちで取り込む
     for (const seed of seeds.values()) {
         const si = seed.data && seed.data.symbolIndex;
-        if (!si || typeof si !== 'object') continue;
-        out.symbolIndex = out.symbolIndex || {};
-        for (const [k, v] of Object.entries(si)) if (!(k in out.symbolIndex)) out.symbolIndex[k] = v;
+        if (si && typeof si === 'object') {
+            out.symbolIndex = out.symbolIndex || {};
+            for (const [k, v] of Object.entries(si)) if (!(k in out.symbolIndex)) out.symbolIndex[k] = v;
+        }
+        const sy = seed.data && seed.data.symbols;
+        if (sy && typeof sy === 'object') {
+            out.symbols = out.symbols || {};
+            for (const [k, v] of Object.entries(sy)) if (!(k in out.symbols)) out.symbols[k] = { ...(v as any), filePath: norm((v as any).filePath) };
+        }
     }
-    if (errors.length > 0) out.error = `clientside の解析に失敗したファイルはファイル単位で表示します: ${errors.join(' / ')}`;
+    if (errors.length > 0) out.error = `${block === 'csharp' ? 'C#' : 'clientside'} の解析に失敗したファイルはファイル単位で表示します: ${errors.join(' / ')}`;
     return out;
 }
 
@@ -826,7 +859,7 @@ function makeFileWindows(f: ChangeSetFileInput, group: string, opts: { flags?: s
 export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeChangeSetResult {
     let javaError: string | undefined;
     const files = params.files;
-    const byBlock: Record<BlockKind, ChangeSetFileInput[]> = { java: [], clientside: [], xml: [], sql: [], other: [] };
+    const byBlock: Record<BlockKind, ChangeSetFileInput[]> = { java: [], csharp: [], clientside: [], xml: [], sql: [], other: [] };
     for (const f of files) byBlock[classifyBlock(f.filePath)].push(f);
 
     const javaFiles = byBlock.java;
@@ -925,25 +958,31 @@ export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeC
         entries.set(f.filePath, e);
     }
 
-    // ---- clientside（JS/TS の変更関数の島・テンプレートの include。解析できないものはファイル単位） ----
-    const cs = composeClientside(byBlock.clientside, params.clientside, params.normalizeFilePath || (p => p), addWindow);
-    for (const f of byBlock.clientside) {
-        const e = newEntry(f, 'clientside');
-        const r = cs.files.get(f.filePath);
-        if (r) {
-            e.inGraph = r.inGraph;
-            if (r.reason) e.reason = r.reason;
-            e.windows = r.windows;
-        } else {
-            const stale = f.status !== 'deleted' && !f.binary && !f.worktreeMatches;
-            for (const w of makeFileWindows(f, blockGroupId('clientside'), stale ? { flags: ['worktreeMismatch'], label: STALE_CONTENT_LABEL, title: STALE_CONTENT_TITLE_GRAPH } : {})) e.windows.push(addWindow(w));
+    // ---- csharp（C# の変更メソッドの島）・clientside（JS/TS の変更関数の島・テンプレートの include）。解析できないものはファイル単位 ----
+    const composed: Record<CallBlock, ClientsideComposeOutput> = {
+        csharp: composeClientside(byBlock.csharp, params.csharp, params.normalizeFilePath || (p => p), addWindow, 'csharp'),
+        clientside: composeClientside(byBlock.clientside, params.clientside, params.normalizeFilePath || (p => p), addWindow, 'clientside'),
+    };
+    for (const block of ['csharp', 'clientside'] as CallBlock[]) {
+        for (const f of byBlock[block]) {
+            const e = newEntry(f, block);
+            const r = composed[block].files.get(f.filePath);
+            if (r) {
+                e.inGraph = r.inGraph;
+                if (r.reason) e.reason = r.reason;
+                e.windows = r.windows;
+            } else {
+                const stale = f.status !== 'deleted' && !f.binary && !f.worktreeMatches;
+                for (const w of makeFileWindows(f, blockGroupId(block), stale ? { flags: ['worktreeMismatch'], label: STALE_CONTENT_LABEL, title: STALE_CONTENT_TITLE_GRAPH } : {})) e.windows.push(addWindow(w));
+            }
+            entries.set(f.filePath, e);
         }
-        entries.set(f.filePath, e);
     }
+    const cs = composed.clientside;
 
     // ---- xml / sql / other ----
     for (const kind of BLOCK_ORDER) {
-        if (kind === 'java' || kind === 'clientside') continue;
+        if (kind === 'java' || kind === 'csharp' || kind === 'clientside') continue;
         for (const f of byBlock[kind]) {
             const e = newEntry(f, kind);
             const stale = f.status !== 'deleted' && !f.binary && !f.worktreeMatches;
@@ -962,7 +1001,7 @@ export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeC
             for (const g of javaGroups) if (g && g.id !== JAVA_BLOCK_ID) groups.push(g);
         } else {
             groups.push({ id: blockGroupId(kind), kind, label: BLOCK_LABELS[kind] });
-            if (kind === 'clientside') groups.push(...cs.groups);
+            if (kind === 'clientside' || kind === 'csharp') groups.push(...composed[kind].groups);
         }
     }
     // 所属グループの無いウィンドウ（解析器の想定外）は Java ブロックに入れる
@@ -990,14 +1029,16 @@ export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeC
         autoLayout: true,
         groups,
         windows,
-        connections: connections.concat(cs.connections),
+        connections: connections.concat(composed.csharp.connections, cs.connections),
     };
     if (javaOk && data.symbols && typeof data.symbols === 'object') canvas.symbols = data.symbols;
+    if (composed.csharp.symbols) canvas.symbols = { ...composed.csharp.symbols, ...(canvas.symbols || {}) };
     if (cs.symbolIndex) canvas.symbolIndex = cs.symbolIndex;
     canvas.metadata = { changeSet };
     const res: ComposeChangeSetResult = { canvas };
     if (javaError) res.javaError = javaError;
     if (cs.error) res.clientsideError = cs.error;
+    if (composed.csharp.error) res.csharpError = composed.csharp.error;
     return res;
 }
 
@@ -1006,8 +1047,8 @@ export function composeChangeSetCanvas(params: ComposeChangeSetParams): ComposeC
  * 入力の全ファイルが files に 1 回ずつ・各 windows が空でなく実在・全 windows[].group が groups に存在・
  * 全接続の両端が同じ島のウィンドウ・groups のブロック順・島の parent が java / clientside ブロック。
  */
-/** 島を持てるブロック（Java は解析器の島、clientside は JS/TS の関数・テンプレートの島） */
-const ISLAND_PARENT_KINDS = ['java', 'clientside'];
+/** 島を持てるブロック（Java は解析器の島、csharp は C# のメソッドの島、clientside は JS/TS の関数・テンプレートの島） */
+const ISLAND_PARENT_KINDS = ['java', 'csharp', 'clientside'];
 
 export function validateChangeSetCanvas(canvas: any, inputPaths: string[]): string[] {
     const errors: string[] = [];
@@ -1045,7 +1086,7 @@ export function validateChangeSetCanvas(canvas: any, inputPaths: string[]): stri
     if (JSON.stringify(blockKinds) !== JSON.stringify(expectedOrder)) errors.push(`ブロック順 ${blockKinds.join(',')}`);
     for (const g of groups) {
         if (g.kind === 'island' && (!g.parent || !groupById.has(g.parent) || !ISLAND_PARENT_KINDS.includes(groupById.get(g.parent).kind))) {
-            errors.push(`島 ${g.id} の parent が java / clientside ブロックでない`);
+            errors.push(`島 ${g.id} の parent が java / csharp / clientside ブロックでない`);
         }
     }
     return errors;
@@ -1064,12 +1105,15 @@ export type GenerateChangeSetOptions = {
     analyzeJava: (files: JavaChangeSetRequestFile[]) => Promise<JavaChangeSetResult | null>;
     /** clientside の解析（JS/TS 拡張の既存 API）。解析対象があるときだけ呼ぶ。無ければ（例外も）ファイル単位で出す */
     analyzeClientside?: (files: ClientsideRequestFile[]) => Promise<ClientsideChangeSetResult | null>;
+    /** C# の解析（C# 拡張の既存 API）。解析対象があるときだけ呼ぶ。無ければ（例外も）ファイル単位で出す */
+    analyzeCsharp?: (files: ClientsideRequestFile[]) => Promise<ClientsideChangeSetResult | null>;
 };
 
 export type GenerateChangeSetResult = {
     canvas: any;
     javaError?: string;
     clientsideError?: string;
+    csharpError?: string;
     /** 契約の不変条件の違反（空なら満たしている） */
     errors: string[];
     /** callcanvas_changeset_<名前>.json の <名前> */
@@ -1082,7 +1126,7 @@ export async function collectChangeSetInputs(repoRoot: string, range: ResolvedCh
     const changed = await getChangeSetFiles(repoRoot, range);
     const match = await getWorktreeMatchMap(repoRoot, range.head, changed.filter(f => f.status !== 'deleted').map(f => f.filePath));
     const readWorktree = (p: string): string | null => {
-        try { return fs.readFileSync(path.join(repoRoot, p), 'utf-8'); } catch { return null; }
+        try { return readSourceFile(path.join(repoRoot, p)); } catch { return null; }
     };
     const res: ChangeSetFileInput[] = [];
     for (const f of changed) {
@@ -1155,17 +1199,27 @@ export async function generateChangeSetCanvas(opts: GenerateChangeSetOptions): P
             clientside = null;
         }
     }
+    const csharpReq = buildCsharpRequest(files);
+    let csharp: ClientsideChangeSetResult | null = null;
+    if (csharpReq.length > 0 && opts.analyzeCsharp) {
+        try {
+            csharp = await opts.analyzeCsharp(csharpReq);
+        } catch {
+            csharp = null;
+        }
+    }
     const inputPaths = files.map(f => f.filePath);
     const windowPaths = (data: any): string[] => (data && Array.isArray(data.windows))
         ? data.windows.map((w: any) => w && w.filePath).filter((p: any) => typeof p === 'string')
         : [];
     const resultPaths = (java && java.success) ? windowPaths(java.data) : [];
-    if (clientside) {
-        for (const a of Object.values(clientside.analyses || {})) if (a && a.success) resultPaths.push(...windowPaths(a.data));
+    for (const r of [clientside, csharp]) {
+        if (!r) continue;
+        for (const a of Object.values(r.analyses || {})) if (a && a.success) resultPaths.push(...windowPaths(a.data));
     }
     const live = opts.target.kind === 'live';
     const isRange = opts.target.kind === 'range';
-    const { canvas, javaError, clientsideError } = composeChangeSetCanvas({
+    const { canvas, javaError, clientsideError, csharpError } = composeChangeSetCanvas({
         kind: opts.target.kind,
         commit: live ? null : range.head,
         base: range.base,
@@ -1174,12 +1228,14 @@ export async function generateChangeSetCanvas(opts: GenerateChangeSetOptions): P
         files,
         java,
         clientside,
+        csharp,
         normalizeFilePath: makeFilePathNormalizer(opts.repoRoot, inputPaths, resultPaths),
     });
     return {
         canvas,
         javaError,
         clientsideError,
+        csharpError,
         errors: validateChangeSetCanvas(canvas, inputPaths),
         shortName: changeSetShortName(range.head, live ? range.base : undefined, isRange ? range.base : undefined),
         fileCount: files.length,

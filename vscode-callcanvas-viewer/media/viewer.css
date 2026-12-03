@@ -797,6 +797,10 @@ body.diff-display-after .line-number-old {
     /* drop-shadow removed: パフォーマンス最適化 */
 }
 
+/* C#: イベント・デリゲートの発火 → 登録されたハンドラ（実行時に呼ばれうるもの）。点線は描画のアニメーション（stroke-dasharray）とぶつかるので色で分ける */
+.arrow.dispatch .arrow-line { stroke: #a87fd6; }
+.arrow.dispatch .arrow-head { fill: #a87fd6; }
+
 @keyframes drawArrow {
     to {
         stroke-dashoffset: 0;
@@ -1550,6 +1554,7 @@ body.symbol-mod-held .symbol-ref:hover {
 }
 
 .group-kind-java       { --group-hue: 230, 140, 60;  --group-chip-bg: #5a3a1c; --group-chip-fg: #ffe2c4; }
+.group-kind-csharp     { --group-hue: 220, 90, 150;  --group-chip-bg: #5c1f3d; --group-chip-fg: #ffd6ea; }
 .group-kind-clientside { --group-hue: 80, 170, 230;  --group-chip-bg: #1d4560; --group-chip-fg: #d6eeff; }
 .group-kind-xml        { --group-hue: 170, 120, 220; --group-chip-bg: #43305e; --group-chip-fg: #eadcff; }
 .group-kind-sql        { --group-hue: 90, 190, 120;  --group-chip-bg: #1f4a2c; --group-chip-fg: #d4f5de; }
@@ -1563,6 +1568,8 @@ body.vscode-high-contrast-light .group-frame {
 }
 body.vscode-light .group-kind-java,
 body.vscode-high-contrast-light .group-kind-java       { --group-chip-bg: #ffe2c4; --group-chip-fg: #5a3a1c; }
+body.vscode-light .group-kind-csharp,
+body.vscode-high-contrast-light .group-kind-csharp     { --group-chip-bg: #ffd6ea; --group-chip-fg: #5c1f3d; }
 body.vscode-light .group-kind-clientside,
 body.vscode-high-contrast-light .group-kind-clientside { --group-chip-bg: #d6eeff; --group-chip-fg: #1d4560; }
 body.vscode-light .group-kind-xml,
@@ -1619,6 +1626,7 @@ body.vscode-high-contrast-light .group-frame-count {
 .wt-badge.wt-file      { background: #33363b; color: #c8ccd2; border-color: #50555c; }
 .wt-badge.wt-junction  { background: #3b3420; color: #f0d78c; border-color: #6b5a2a; }
 .wt-badge.wt-via       { background: #2a2f36; color: #b4bcc8; border-color: #48505c; }
+.wt-badge.wt-trigger   { background: #2f2540; color: #d9c2f5; border-color: #5d4a80; text-transform: none; }
 
 .change-badge-added    { background: #1e3d24; color: #9fe0a8; }
 .change-badge-modified { background: #1d3550; color: #a8cdf0; }

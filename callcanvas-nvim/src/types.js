@@ -110,6 +110,7 @@ const EndOfLine = { LF: 1, CRLF: 2 };
 
 const LANGUAGE_IDS = {
     '.java': 'java',
+    '.cs': 'csharp',
     '.js': 'javascript',
     '.cjs': 'javascript',
     '.mjs': 'javascript',

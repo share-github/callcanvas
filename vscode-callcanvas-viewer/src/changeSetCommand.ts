@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { readSourceFile } from './sourceText';
 import * as path from 'path';
 import * as fs from 'fs';
 import { log, logError } from './logger';
@@ -112,7 +113,7 @@ async function analyzeJavaChangeSet(
 }
 
 /**
- * clientside の解析。JS/TS 拡張の既存 API をそのまま呼ぶ（.js 等は jsCallHierarchy、.ts/.tsx は tsCallHierarchy。
+ * clientside・C# の解析。JS/TS・C# 拡張の既存 API をそのまま呼ぶ（.js 等は jsCallHierarchy、.ts/.tsx は tsCallHierarchy、.cs は csCallHierarchy。
  * Analyze Next Level と同じ使い分け）。関数の解決は resolveMethodSignatures、呼び出し関係は analyzeMethod
  * （depth は渡さず各拡張の設定に従う）、テンプレートの include 辺は jsCallHierarchy.collectIncludeEdges。
  * 拡張が無い・失敗したファイルは errors に理由を入れる（合成側でファイル単位に戻す）。
@@ -134,7 +135,7 @@ async function analyzeClientsideChangeSet(repoRoot: string, files: ClientsideReq
                     for (const n of r.nodes || []) {
                         const key = rel(n);
                         if (key in result.templateContents!) continue;
-                        try { result.templateContents![key] = fs.readFileSync(n, 'utf-8'); } catch { /* 読めない節点は空 */ }
+                        try { result.templateContents![key] = readSourceFile(n); } catch { /* 読めない節点は空 */ }
                     }
                 } else {
                     // テンプレート以外の拡張子（include 解析の対象外のファイル）は include を持たないので理由を残さない
@@ -145,8 +146,8 @@ async function analyzeClientsideChangeSet(repoRoot: string, files: ClientsideReq
             }
             continue;
         }
-        const api = f.kind === 'typescript' ? 'tsCallHierarchy' : 'jsCallHierarchy';
-        const extName = f.kind === 'typescript' ? 'TypeScript Call Hierarchy' : 'JavaScript Call Hierarchy';
+        const api = f.kind === 'typescript' ? 'tsCallHierarchy' : f.kind === 'csharp' ? 'csCallHierarchy' : 'jsCallHierarchy';
+        const extName = f.kind === 'typescript' ? 'TypeScript Call Hierarchy' : f.kind === 'csharp' ? 'C# Call Hierarchy' : 'JavaScript Call Hierarchy';
         let sigs: (string | null)[] | null = null;
         try {
             sigs = f.lines.length === 0 ? [] : (await vscode.commands.executeCommand<(string | null)[] | null>(`${api}.resolveMethodSignatures`, abs, f.lines)) ?? null;
@@ -183,6 +184,8 @@ function generateFor(repoRoot: string, target: ChangeSetTarget, anchorFile: stri
         target,
         analyzeJava: (files) => analyzeJavaChangeSet(repoRoot, anchorFile, files),
         analyzeClientside: (files) => analyzeClientsideChangeSet(repoRoot, files),
+        // C# も同じ既存 API の組（csCallHierarchy.resolveMethodSignatures → analyzeMethod（下向き・深さ制限なし））
+        analyzeCsharp: (files) => analyzeClientsideChangeSet(repoRoot, files),
     });
 }
 
@@ -265,6 +268,9 @@ export async function openChangeSet(openViewer: (jsonPath: vscode.Uri) => Promis
     if (generated.javaError) {
         vscode.window.showErrorMessage(generated.javaError);
     }
+    if (generated.csharpError) {
+        vscode.window.showErrorMessage(generated.csharpError);
+    }
     if (generated.clientsideError) {
         vscode.window.showErrorMessage(generated.clientsideError);
     }
@@ -314,6 +320,7 @@ export type LiveRefreshResult = {
     windowCount?: number;
     javaError?: string;
     clientsideError?: string;
+    csharpError?: string;
 };
 
 /**
@@ -341,6 +348,7 @@ export async function refreshLiveChangeSet(jsonPath: string, since?: string): Pr
         const res: LiveRefreshResult = { success: true, head, changed: true, pendingPath, ...changeSetCounts(generated) };
         if (generated.javaError) res.javaError = generated.javaError;
         if (generated.clientsideError) res.clientsideError = generated.clientsideError;
+        if (generated.csharpError) res.csharpError = generated.csharpError;
         return res;
     } catch (e) {
         logError(`refreshLiveChangeSet failed: ${e}`);

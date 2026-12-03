@@ -280,7 +280,7 @@
       ]
     },
     "expected": [
-      "島 x-isl の parent が java / clientside ブロックでない"
+      "島 x-isl の parent が java / csharp / clientside ブロックでない"
     ]
   }
 ]

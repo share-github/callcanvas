@@ -1651,6 +1651,7 @@ async function main() {
     await testHighlightCli();
     await testNoteCli();
     await testEvidenceCli();
+    await testCsharpHost();
 
     if (!fs.existsSync(TARGET_FILE)) {
         console.log(`\nSKIP host tests: ${TARGET_FILE} not found`);
@@ -1673,7 +1674,7 @@ async function main() {
     const listening = await host.start();
     const base = `http://127.0.0.1:${listening.port}`;
     const token = listening.token;
-    check('extensions activated', host.activation.activated.length === 4,
+    check('extensions activated', host.activation.activated.length === 5,
         `activated=${host.activation.activated.length} missing=${host.activation.missing.join(',')}`);
 
     // Before any browser attaches: a QuickPick ("which project?" when the call index
@@ -2144,6 +2145,222 @@ async function main() {
         }
         await host.server.close();
         host.clearSession();
+    }
+}
+
+/**
+ * C#: :CallCanvas on a .cs file runs the C# extension (Roslyn) and the viewer's Analyze Next Level /
+ * callers go back to it. Needs the .NET SDK (dotnet) and a restored sample-project/sample-dotnet-app.
+ */
+async function testCsharpHost() {
+    section('C#: open a .cs file, next level and callers through the bridge');
+    const sampleDir = path.join(REPO_ROOT, 'sample-project', 'sample-dotnet-app');
+    const controller = path.join(sampleDir, 'src', 'Sample.Api', 'Controllers', 'UsersController.cs');
+    if (!fs.existsSync(path.join(sampleDir, 'src', 'Sample.Api', 'obj', 'project.assets.json'))) {
+        check('sample-dotnet-app is restored (dotnet restore)', false, sampleDir);
+        return;
+    }
+    check('the project root of a .cs file is the solution directory',
+        detectProjectRoot(controller) === sampleDir, detectProjectRoot(controller));
+    check('the project root of a directory in a solution is the solution directory (build-index / index-hook from a cwd)',
+        detectProjectRoot(path.join(sampleDir, 'src')) === sampleDir && detectProjectRoot(sampleDir) === sampleDir, detectProjectRoot(path.join(sampleDir, 'src')));
+    check('a directory outside any solution keeps the Java / git rule',
+        detectProjectRoot(REPO_ROOT) === REPO_ROOT, detectProjectRoot(REPO_ROOT));
+    // インデックスが無い状態から（解析のあと C# 拡張が裏で作る。結果はインデックスの有無で同じ）
+    fs.rmSync(path.join(sampleDir, '.callcanvas-cache', 'cs'), { recursive: true, force: true });
+
+    const host = new CallCanvasHost({
+        projectRoot: sampleDir, nvimAddress: null, bindHost: '127.0.0.1', port: 0, idleTimeoutMs: 0, settings: {},
+        verbose: !!process.env.CALLCANVAS_TEST_VERBOSE
+    });
+    const listening = await host.start();
+    const base = `http://127.0.0.1:${listening.port}`;
+    let stream;
+    try {
+        check('the C# extension is activated',
+            host.activation.activated.includes('share-github.csharp-call-hierarchy'), host.activation.missing.join(','));
+        const opened = await host.open({ file: controller, line: 35 });
+        check('open() on a C# method succeeded', opened.ok === true, opened.error);
+        const data = extractInitialData((await get(base, `/?t=${listening.token}`)).body);
+        check('the root window is the method at the caret',
+            !!data && data.windows[0].displayName === 'UsersController # Create', data && data.windows[0].displayName);
+        check('windows are C# (language csharp, .cs paths)',
+            !!data && data.windows.every(w => w.language === 'csharp' && w.filePath.endsWith('.cs')));
+        check('interface calls reach the implementation',
+            !!data && data.windows.some(w => w.displayName === 'UserService # RegisterAsync'));
+        const jsonPath = path.join(sampleDir, 'build', 'call-hierarchy-output', 'callcanvas_UsersController_Create.json');
+        check('the canvas is saved under the solution\'s build/call-hierarchy-output', fs.existsSync(jsonPath));
+
+        stream = new EventStream(base, listening.token, opened.canvasId, true);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const target = data.windows.find(w => w.displayName === 'StringExtensions # NormalizeName');
+        const windowData = (w) => ({ id: w.id, displayName: w.displayName, filePath: w.filePath, code: w.code, startLine: w.startLine });
+
+        const merged = stream.wait(e => e.kind === 'post' && e.message.command === 'mergeCallCanvasData');
+        await post(base, listening.token, '/api/message', {
+            canvasId: opened.canvasId, message: { command: 'analyzeNextLevel', windowData: windowData(target) }
+        });
+        const next = await merged;
+        check('analyzeNextLevel (C#) merges the callees of the window',
+            next.message.data.windows.map(w => w.displayName).join(',') === 'StringExtensions # NormalizeName,StringExtensions # Truncate',
+            next.message.data.windows.map(w => w.displayName).join(','));
+
+        const callers = stream.wait(e => e.kind === 'post' && e.message.command === 'mergeCallCanvasData'
+            && e.message.data.metadata && e.message.data.metadata.analysis.direction === 'incoming');
+        await post(base, listening.token, '/api/message', {
+            canvasId: opened.canvasId, message: { command: 'analyzeIncomingCalls', windowData: windowData(target) }
+        });
+        const incoming = await callers;
+        check('analyzeIncomingCalls (C#) merges the callers of the window',
+            incoming.message.data.windows.some(w => w.displayName === 'UsersController # Create'),
+            incoming.message.data.windows.map(w => w.displayName).join(','));
+
+        // ルートまで: 実装 ← interface の宣言 ← 呼び出し元を上まで
+        const impl = { id: 'w-impl', displayName: 'InMemoryUserRepository # Save',
+            filePath: 'src/Sample.Domain/Repositories/InMemoryUserRepository.cs', code: '', startLine: 14 };
+        const toRoot = stream.wait(e => e.kind === 'post' && e.message.command === 'mergeCallCanvasData'
+            && e.message.data.metadata && e.message.data.metadata.analysis.depth === -1);
+        await post(base, listening.token, '/api/message', {
+            canvasId: opened.canvasId, message: { command: 'analyzeToRoot', windowData: impl }
+        });
+        const rootChain = (await toRoot).message.data.windows.map(w => w.displayName);
+        check('analyzeToRoot (C#) reaches the controller through the interface',
+            rootChain.join(',') === 'InMemoryUserRepository # Save,IUserRepository # Save,UserService # RegisterAsync,IUserService # RegisterAsync,UsersController # Create',
+            rootChain.join(','));
+
+        // ルート再解析: 記録（metadata.analysis）をそのままやり直し、.bak を残す
+        const backup = `${jsonPath}.bak`;
+        fs.rmSync(backup, { force: true });
+        const reloaded = stream.wait(e => e.kind === 'post' && e.message.command === 'reloadData');
+        await post(base, listening.token, '/api/message', { canvasId: opened.canvasId, message: { command: 'reanalyzeRoot' } });
+        const reloadedData = (await reloaded).message.data;
+        check('reanalyzeRoot (C#) replays the recorded analysis',
+            reloadedData.windows.length === data.windows.length
+                && reloadedData.metadata.analysis.language === 'csharp'
+                && reloadedData.metadata.analysis.root === 'Sample.Api.Controllers.UsersController#Create(string,string)',
+            JSON.stringify(reloadedData.metadata.analysis));
+        check('reanalyzeRoot (C#) leaves a .bak behind', fs.existsSync(backup), backup);
+
+        // ファイル単位の表示: .cs は C# 拡張がファイル間の型参照の線を返す（Java の結果と同じ `java` に入る）
+        const filePaths = [...new Set(data.windows.map(w => w.filePath))];
+        const depsReply = stream.wait(e => e.kind === 'post' && e.message.command === 'fileDepsResult' && e.message.requestId === 77);
+        await post(base, listening.token, '/api/message', {
+            canvasId: opened.canvasId, message: { command: 'requestFileDeps', requestId: 77, filePaths }
+        });
+        const deps = (await depsReply).message;
+        const csWindows = (deps.java && deps.java.windows) || [];
+        const byId = Object.fromEntries(csWindows.map(w => [w.id, w.filePath]));
+        const edges = ((deps.java && deps.java.fileDeps) || []).map(d => `${byId[d.from]} -> ${byId[d.to]}`);
+        check('requestFileDeps (C#): one whole-file window per file, in the order asked, with the canvas filePath',
+            !deps.error && csWindows.map(w => w.filePath).join(',') === filePaths.join(',') && csWindows.every(w => w.windowType === 'file'),
+            JSON.stringify(deps.error || csWindows.map(w => w.filePath)));
+        check('requestFileDeps (C#): the controller depends on the service interface, the implementation on it too',
+            edges.includes('src/Sample.Api/Controllers/UsersController.cs -> src/Sample.Domain/Services/IUserService.cs')
+                && edges.includes('src/Sample.Domain/Services/UserService.cs -> src/Sample.Domain/Services/IUserService.cs'),
+            JSON.stringify(edges));
+    } finally {
+        if (stream) {
+            stream.close();
+        }
+        await host.server.close();
+        host.clearSession();
+    }
+
+    // 集合キャンバス: C# ＋行はその行のメソッドの呼び出し階層（Java と同じ経路）
+    const items = path.join(sampleDir, 'build', 'collection-items.json');
+    fs.mkdirSync(path.dirname(items), { recursive: true });
+    fs.writeFileSync(items, JSON.stringify([
+        { file: 'src/Sample.Api/Controllers/UsersController.cs', line: 25 },
+        { file: 'src/Sample.Api/Program.cs' },
+    ]));
+    const opts = { cwd: sampleDir, timeout: 600000 };
+    try {
+        const r = await runCli(['collection', '--batch', items, '--name', 'cs', '--root', sampleDir], opts);
+        const jsonPath = path.join(sampleDir, 'build/call-hierarchy-output/callcanvas_collection_cs.json');
+        const canvas = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, 'utf8')) : {};
+        const names = (canvas.windows || []).map(w => w.displayName);
+        check('collection: C# + line = that method\'s call hierarchy',
+            r.code === 0 && ['UsersController # Get', 'IUserService # FindUser', 'UserService # FindUser'].every(n => names.includes(n)),
+            r.stdout + r.stderr + JSON.stringify(names));
+        check('collection: a C# file without a line is a whole-file window',
+            (canvas.windows || []).some(w => w.displayName === 'Program.cs' && w.windowType === 'file'), JSON.stringify(names));
+    } finally {
+        await runCli(['stop', '--root', sampleDir], opts);
+        fs.rmSync(items, { force: true });
+    }
+
+    // 変更集合: 変更した C# のメソッドを C# 拡張の呼び出し関係で島にする（interface の宣言は経由）
+    const repo = fs.mkdtempSync(path.join(require('os').tmpdir(), 'callcanvas-cs-changeset-'));
+    const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+    try {
+        for (const f of execFileSync('git', ['ls-files'], { cwd: sampleDir, encoding: 'utf8' }).split('\n').filter(Boolean)) {
+            fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+            fs.copyFileSync(path.join(sampleDir, f), path.join(repo, f));
+        }
+        fs.writeFileSync(path.join(repo, '.gitignore'), 'bin/\nobj/\nbuild/\n');
+        git('init', '-q');
+        git('add', '-A');
+        git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'init');
+        execFileSync('dotnet', ['restore', 'SampleDotnetApp.sln'], { cwd: repo, stdio: 'ignore' });
+        const edit = (rel, from, to) => {
+            const p = path.join(repo, rel);
+            fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(from, to));
+        };
+        edit('src/Sample.Api/Controllers/UsersController.cs', 'if (user == null)', 'if (user is null)');
+        edit('src/Sample.Domain/Services/UserService.cs', 'return _repository.FindById(id);', 'var found = _repository.FindById(id);\n        return found;');
+        const r = await runCli(['changeset', 'workbench', '--root', repo, '--json'], { cwd: repo, timeout: 600000 });
+        const outDir = path.join(repo, 'build/call-hierarchy-output');
+        const saved = fs.existsSync(outDir) ? fs.readdirSync(outDir).filter(n => /^callcanvas_changeset_.*\.json$/.test(n)) : [];
+        const canvas = saved.length ? JSON.parse(fs.readFileSync(path.join(outDir, saved[0]), 'utf8')) : {};
+        const groups = canvas.groups || [];
+        const byId = new Map((canvas.windows || []).map(w => [w.id, w]));
+        const edges = (canvas.connections || []).map(c => `${byId.get(c.from).displayName} -> ${byId.get(c.to).displayName}`);
+        check('changeset (C#): a C# block with one island', r.code === 0 && groups.some(g => g.id === 'blk-csharp' && g.kind === 'csharp')
+            && groups.filter(g => g.kind === 'island' && g.parent === 'blk-csharp').length === 1, r.stdout + r.stderr + JSON.stringify(groups));
+        check('changeset (C#): the changed methods are joined through the interface declaration (via)',
+            edges.includes('UsersController # Get -> IUserService # FindUser') && edges.includes('IUserService # FindUser -> UserService # FindUser')
+                && (canvas.windows || []).some(w => w.displayName === 'IUserService # FindUser' && w.windowType === 'via'),
+            JSON.stringify(edges));
+        check('changeset (C#): the canvas carries the C# symbols (go to declaration)',
+            !!(canvas.symbols && canvas.symbols['Sample.Domain.Models.User']), Object.keys(canvas.symbols || {}).join(','));
+    } finally {
+        await runCli(['stop', '--root', repo], { cwd: repo });
+        fs.rmSync(repo, { recursive: true, force: true });
+    }
+
+    // 呼び出しインデックス: callcanvas build-index（ソリューションのディレクトリなら C#）と index-hook（あるインデックスだけ差分で更新）
+    section('C#: build-index and the index hook');
+    const copy = fs.mkdtempSync(path.join(require('os').tmpdir(), 'callcanvas-cs-index-'));
+    const indexDir = path.join(copy, '.callcanvas-cache', 'cs', 'SampleDotnetApp.sln');
+    const generation = () => { try { return fs.readFileSync(path.join(indexDir, 'current'), 'utf8').trim(); } catch { return null; } };
+    try {
+        for (const f of execFileSync('git', ['ls-files'], { cwd: sampleDir, encoding: 'utf8' }).split('\n').filter(Boolean)) {
+            fs.mkdirSync(path.dirname(path.join(copy, f)), { recursive: true });
+            fs.copyFileSync(path.join(sampleDir, f), path.join(copy, f));
+        }
+        execFileSync('dotnet', ['restore', 'SampleDotnetApp.sln'], { cwd: copy, stdio: 'ignore' });
+        const opts = { cwd: copy, timeout: 600000 };
+        const built = await runCli(['build-index', '--root', copy], opts);
+        const first = generation();
+        check('build-index on a solution directory builds the C# call index', built.code === 0 && !!first, built.stdout + built.stderr);
+
+        const service = path.join(copy, 'src/Sample.Domain/Services/UserService.cs');
+        fs.writeFileSync(service, fs.readFileSync(service, 'utf8').replace('return _repository.FindById(id);', 'var found = _repository.FindById(id);\n        return found;'));
+        const hook = await runCli(['index-hook', '--root', copy], opts);
+        let updated = false;
+        for (let i = 0; i < 300 && !updated; i++) {
+            await new Promise(r => setTimeout(r, 200));
+            updated = generation() !== first && !fs.existsSync(path.join(copy, '.callcanvas-cache', 'index-hook.pid'));
+        }
+        check('index-hook updates the existing C# index in the background (and returns at once)', hook.code === 0 && hook.stdout === '' && updated,
+            `${hook.code} ${hook.stdout} ${first} -> ${generation()}`);
+        const meta = JSON.parse(fs.readFileSync(path.join(indexDir, generation(), 'meta.json'), 'utf8'));
+        const stat = fs.statSync(service);
+        check('the updated index is up to date with the edited file',
+            meta.stamps['src/Sample.Domain/Services/UserService.cs'][1] === stat.size, JSON.stringify(meta.stamps['src/Sample.Domain/Services/UserService.cs']));
+    } finally {
+        await runCli(['stop', '--root', copy], { cwd: copy });
+        fs.rmSync(copy, { recursive: true, force: true });
     }
 }
 

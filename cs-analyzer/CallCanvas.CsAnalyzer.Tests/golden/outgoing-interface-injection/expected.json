@@ -1,0 +1,686 @@
+{
+  "autoLayout": true,
+  "metadata": {
+    "rootDir": "<workspace>",
+    "projectFile": "SampleDotnetApp.sln",
+    "analysis": {
+      "language": "csharp",
+      "root": "Sample.Api.Controllers.UsersController#Create(string,string)",
+      "rootFilePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "rootWindowId": "window-1",
+      "direction": "outgoing",
+      "depth": -1
+    }
+  },
+  "windows": [
+    {
+      "id": "window-1",
+      "displayName": "UsersController # Create",
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "language": "csharp",
+      "code": "    [HttpPost]\n    public async Task<ActionResult<User>> Create(string name, string email)\n    {\n        var user = await _userService.RegisterAsync(\n            name.NormalizeName(),\n            email);\n        return CreatedAtAction(nameof(Get), new { id = user.Id }, user);\n    }",
+      "startLine": 33,
+      "endLine": 40,
+      "refs": [
+        {
+          "line": 34,
+          "col": 35,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 36,
+          "col": 25,
+          "len": 12,
+          "symbol": "Sample.Api.Controllers.UsersController#_userService"
+        },
+        {
+          "line": 39,
+          "col": 60,
+          "len": 2,
+          "symbol": "Sample.Domain.Models.User#Id"
+        }
+      ]
+    },
+    {
+      "id": "window-2",
+      "displayName": "StringExtensions # NormalizeName",
+      "filePath": "src/Sample.Domain/Extensions/StringExtensions.cs",
+      "language": "csharp",
+      "code": "    public static string NormalizeName(this string value)\n    {\n        return Truncate(value.Trim(), Models.User.MaxNameLength);\n    }",
+      "startLine": 5,
+      "endLine": 8,
+      "refs": [
+        {
+          "line": 7,
+          "col": 45,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 7,
+          "col": 50,
+          "len": 13,
+          "symbol": "Sample.Domain.Models.User#MaxNameLength"
+        }
+      ]
+    },
+    {
+      "id": "window-3",
+      "displayName": "IUserService # RegisterAsync",
+      "filePath": "src/Sample.Domain/Services/IUserService.cs",
+      "language": "csharp",
+      "code": "    Task<User> RegisterAsync(string name, string email);",
+      "startLine": 9,
+      "endLine": 9,
+      "refs": [
+        {
+          "line": 9,
+          "col": 9,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-4",
+      "displayName": "StringExtensions # Truncate",
+      "filePath": "src/Sample.Domain/Extensions/StringExtensions.cs",
+      "language": "csharp",
+      "code": "    private static string Truncate(string value, int max)\n    {\n        return value.Length <= max ? value : value.Substring(0, max);\n    }",
+      "startLine": 10,
+      "endLine": 13
+    },
+    {
+      "id": "window-5",
+      "displayName": "UserService # RegisterAsync",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "language": "csharp",
+      "code": "    public async Task<User> RegisterAsync(string name, string email)\n    {\n        Validate(name, email);\n        var user = new User(_repository.NextId(), name, email);\n        _repository.Save(user);\n        await _notifier.NotifyAsync(user.Email, Welcome(user));\n        return user;\n    }",
+      "startLine": 23,
+      "endLine": 30,
+      "refs": [
+        {
+          "line": 23,
+          "col": 22,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 26,
+          "col": 23,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 26,
+          "col": 28,
+          "len": 11,
+          "symbol": "Sample.Domain.Services.UserService#_repository"
+        },
+        {
+          "line": 27,
+          "col": 8,
+          "len": 11,
+          "symbol": "Sample.Domain.Services.UserService#_repository"
+        },
+        {
+          "line": 28,
+          "col": 14,
+          "len": 9,
+          "symbol": "Sample.Domain.Services.UserService#_notifier"
+        },
+        {
+          "line": 28,
+          "col": 41,
+          "len": 5,
+          "symbol": "Sample.Domain.Models.User#Email"
+        }
+      ]
+    },
+    {
+      "id": "window-6",
+      "displayName": "UserService # Validate",
+      "filePath": "src/Sample.Domain/Services/UserService.Validation.cs",
+      "language": "csharp",
+      "code": "    private void Validate(string name, string email)\n    {\n        if (string.IsNullOrWhiteSpace(name) || name.Length > User.MaxNameLength)\n        {\n            throw new ArgumentException(\"invalid name\", nameof(name));\n        }\n        if (!email.Contains('@'))\n        {\n            throw new ArgumentException(\"invalid email\", nameof(email));\n        }\n    }",
+      "startLine": 8,
+      "endLine": 18,
+      "refs": [
+        {
+          "line": 10,
+          "col": 61,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 10,
+          "col": 66,
+          "len": 13,
+          "symbol": "Sample.Domain.Models.User#MaxNameLength"
+        }
+      ]
+    },
+    {
+      "id": "window-7",
+      "displayName": "IUserRepository # NextId",
+      "filePath": "src/Sample.Domain/Repositories/IUserRepository.cs",
+      "language": "csharp",
+      "code": "    int NextId();",
+      "startLine": 13,
+      "endLine": 13
+    },
+    {
+      "id": "window-8",
+      "displayName": "User # User",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "language": "csharp",
+      "code": "    public User(int id, string name, string email)\n    {\n        Id = id;\n        Name = name;\n        Email = email;\n    }",
+      "startLine": 30,
+      "endLine": 35,
+      "refs": [
+        {
+          "line": 32,
+          "col": 8,
+          "len": 2,
+          "symbol": "Sample.Domain.Models.User#Id"
+        },
+        {
+          "line": 33,
+          "col": 8,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        },
+        {
+          "line": 34,
+          "col": 8,
+          "len": 5,
+          "symbol": "Sample.Domain.Models.User#Email"
+        }
+      ]
+    },
+    {
+      "id": "window-9",
+      "displayName": "IUserRepository # Save",
+      "filePath": "src/Sample.Domain/Repositories/IUserRepository.cs",
+      "language": "csharp",
+      "code": "    void Save(User user);",
+      "startLine": 9,
+      "endLine": 9,
+      "refs": [
+        {
+          "line": 9,
+          "col": 14,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-10",
+      "displayName": "UserService # Welcome",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "language": "csharp",
+      "code": "    private string Welcome(User user)\n    {\n        return $\"Welcome, {user.DisplayName}\";\n    }",
+      "startLine": 39,
+      "endLine": 42,
+      "refs": [
+        {
+          "line": 39,
+          "col": 27,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 41,
+          "col": 32,
+          "len": 11,
+          "symbol": "Sample.Domain.Models.User#DisplayName"
+        }
+      ]
+    },
+    {
+      "id": "window-11",
+      "displayName": "INotifier # NotifyAsync",
+      "filePath": "src/Sample.Domain/Notifications/INotifier.cs",
+      "language": "csharp",
+      "code": "    Task NotifyAsync(string to, string message);",
+      "startLine": 5,
+      "endLine": 5
+    },
+    {
+      "id": "window-12",
+      "displayName": "InMemoryUserRepository # NextId",
+      "filePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "language": "csharp",
+      "code": "    public int NextId()\n    {\n        return _users.Count == 0 ? 1 : _users.Keys.Max() + 1;\n    }",
+      "startLine": 21,
+      "endLine": 24,
+      "refs": [
+        {
+          "line": 23,
+          "col": 15,
+          "len": 6,
+          "symbol": "Sample.Domain.Repositories.InMemoryUserRepository#_users"
+        },
+        {
+          "line": 23,
+          "col": 39,
+          "len": 6,
+          "symbol": "Sample.Domain.Repositories.InMemoryUserRepository#_users"
+        }
+      ]
+    },
+    {
+      "id": "window-13",
+      "displayName": "InMemoryUserRepository # Save",
+      "filePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "language": "csharp",
+      "code": "    public void Save(User user)\n    {\n        _users[user.Id] = user;\n    }",
+      "startLine": 14,
+      "endLine": 17,
+      "refs": [
+        {
+          "line": 14,
+          "col": 21,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 16,
+          "col": 8,
+          "len": 6,
+          "symbol": "Sample.Domain.Repositories.InMemoryUserRepository#_users"
+        },
+        {
+          "line": 16,
+          "col": 20,
+          "len": 2,
+          "symbol": "Sample.Domain.Models.User#Id"
+        }
+      ]
+    },
+    {
+      "id": "window-14",
+      "displayName": "User # DisplayName",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "language": "csharp",
+      "code": "    // 計算プロパティ（本体があるのでウィンドウになる）\n    public string DisplayName\n    {\n        get\n        {\n            return Status == UserStatus.Active ? Name : $\"{Name} (suspended)\";\n        }\n    }",
+      "startLine": 21,
+      "endLine": 28,
+      "refs": [
+        {
+          "line": 26,
+          "col": 19,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.User#Status"
+        },
+        {
+          "line": 26,
+          "col": 29,
+          "len": 10,
+          "symbol": "Sample.Domain.Models.UserStatus"
+        },
+        {
+          "line": 26,
+          "col": 40,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.UserStatus#Active"
+        },
+        {
+          "line": 26,
+          "col": 49,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        },
+        {
+          "line": 26,
+          "col": 59,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        }
+      ]
+    },
+    {
+      "id": "window-15",
+      "displayName": "NotifierBase # NotifyAsync",
+      "filePath": "src/Sample.Domain/Notifications/NotifierBase.cs",
+      "language": "csharp",
+      "code": "    public async Task NotifyAsync(string to, string message)\n    {\n        var body = Format(message);\n        await SendAsync(to, body);\n    }",
+      "startLine": 5,
+      "endLine": 9
+    },
+    {
+      "id": "window-16",
+      "displayName": "NotifierBase # Format",
+      "filePath": "src/Sample.Domain/Notifications/NotifierBase.cs",
+      "language": "csharp",
+      "code": "    protected virtual string Format(string message)\n    {\n        return message.Trim();\n    }",
+      "startLine": 11,
+      "endLine": 14
+    },
+    {
+      "id": "window-17",
+      "displayName": "NotifierBase # SendAsync",
+      "filePath": "src/Sample.Domain/Notifications/NotifierBase.cs",
+      "language": "csharp",
+      "code": "    protected abstract Task SendAsync(string to, string body);",
+      "startLine": 16,
+      "endLine": 16
+    },
+    {
+      "id": "window-18",
+      "displayName": "EmailNotifier # Format",
+      "filePath": "src/Sample.Domain/Notifications/EmailNotifier.cs",
+      "language": "csharp",
+      "code": "    protected override string Format(string message)\n    {\n        return \"[mail] \" + base.Format(message);\n    }",
+      "startLine": 5,
+      "endLine": 8
+    },
+    {
+      "id": "window-19",
+      "displayName": "EmailNotifier # SendAsync",
+      "filePath": "src/Sample.Domain/Notifications/EmailNotifier.cs",
+      "language": "csharp",
+      "code": "    protected override Task SendAsync(string to, string body)\n    {\n        Console.WriteLine($\"to={to} body={body}\");\n        return Task.CompletedTask;\n    }",
+      "startLine": 10,
+      "endLine": 14
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection-1",
+      "from": "window-1",
+      "to": "window-2",
+      "callLine": 37,
+      "callEndLine": 37,
+      "callEndCol": 32
+    },
+    {
+      "id": "connection-2",
+      "from": "window-1",
+      "to": "window-3",
+      "callLine": 36,
+      "callEndLine": 38,
+      "callEndCol": 18
+    },
+    {
+      "id": "connection-3",
+      "from": "window-2",
+      "to": "window-4",
+      "callLine": 7,
+      "callEndLine": 7,
+      "callEndCol": 64
+    },
+    {
+      "id": "connection-4",
+      "from": "window-3",
+      "to": "window-5",
+      "callLine": 9,
+      "callEndLine": 9
+    },
+    {
+      "id": "connection-5",
+      "from": "window-5",
+      "to": "window-6",
+      "callLine": 25,
+      "callEndLine": 25,
+      "callEndCol": 29
+    },
+    {
+      "id": "connection-6",
+      "from": "window-5",
+      "to": "window-7",
+      "callLine": 26,
+      "callEndLine": 26,
+      "callEndCol": 48
+    },
+    {
+      "id": "connection-7",
+      "from": "window-5",
+      "to": "window-8",
+      "callLine": 26,
+      "callEndLine": 26,
+      "callEndCol": 62
+    },
+    {
+      "id": "connection-8",
+      "from": "window-5",
+      "to": "window-9",
+      "callLine": 27,
+      "callEndLine": 27,
+      "callEndCol": 30
+    },
+    {
+      "id": "connection-9",
+      "from": "window-5",
+      "to": "window-10",
+      "callLine": 28,
+      "callEndLine": 28,
+      "callEndCol": 61
+    },
+    {
+      "id": "connection-10",
+      "from": "window-5",
+      "to": "window-11",
+      "callLine": 28,
+      "callEndLine": 28,
+      "callEndCol": 62
+    },
+    {
+      "id": "connection-11",
+      "from": "window-7",
+      "to": "window-12",
+      "callLine": 13,
+      "callEndLine": 13
+    },
+    {
+      "id": "connection-12",
+      "from": "window-9",
+      "to": "window-13",
+      "callLine": 9,
+      "callEndLine": 9
+    },
+    {
+      "id": "connection-13",
+      "from": "window-10",
+      "to": "window-14",
+      "callLine": 41,
+      "callEndLine": 41,
+      "callEndCol": 43
+    },
+    {
+      "id": "connection-14",
+      "from": "window-11",
+      "to": "window-15",
+      "callLine": 5,
+      "callEndLine": 5
+    },
+    {
+      "id": "connection-15",
+      "from": "window-15",
+      "to": "window-16",
+      "callLine": 7,
+      "callEndLine": 7,
+      "callEndCol": 34
+    },
+    {
+      "id": "connection-16",
+      "from": "window-15",
+      "to": "window-17",
+      "callLine": 8,
+      "callEndLine": 8,
+      "callEndCol": 33
+    },
+    {
+      "id": "connection-17",
+      "from": "window-16",
+      "to": "window-18",
+      "callLine": 11,
+      "callEndLine": 11
+    },
+    {
+      "id": "connection-18",
+      "from": "window-17",
+      "to": "window-19",
+      "callLine": 16,
+      "callEndLine": 16
+    },
+    {
+      "id": "connection-19",
+      "from": "window-18",
+      "to": "window-16",
+      "callLine": 7,
+      "callEndLine": 7,
+      "callEndCol": 47
+    }
+  ],
+  "symbols": {
+    "Sample.Api.Controllers.UsersController#_userService": {
+      "kind": "field",
+      "displayName": "UsersController # _userService",
+      "filePath": "src/Sample.Api/Controllers/UsersController.cs",
+      "line": 12,
+      "type": "IUserService",
+      "declaringClass": "Sample.Api.Controllers.UsersController",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User": {
+      "kind": "type",
+      "displayName": "User",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 9,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Models.User#DisplayName": {
+      "kind": "field",
+      "displayName": "User # DisplayName",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 22,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Email": {
+      "kind": "field",
+      "displayName": "User # Email",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 17,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Id": {
+      "kind": "field",
+      "displayName": "User # Id",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 13,
+      "type": "int",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#MaxNameLength": {
+      "kind": "field",
+      "displayName": "User # MaxNameLength",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 11,
+      "type": "int",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": true,
+      "final": true,
+      "enumConstant": false,
+      "value": "50"
+    },
+    "Sample.Domain.Models.User#Name": {
+      "kind": "field",
+      "displayName": "User # Name",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 15,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Status": {
+      "kind": "field",
+      "displayName": "User # Status",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 19,
+      "type": "UserStatus",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.UserStatus": {
+      "kind": "type",
+      "displayName": "UserStatus",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 3,
+      "typeKind": "enum"
+    },
+    "Sample.Domain.Models.UserStatus#Active": {
+      "kind": "field",
+      "displayName": "UserStatus # Active",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 5,
+      "type": "UserStatus",
+      "declaringClass": "Sample.Domain.Models.UserStatus",
+      "static": true,
+      "final": true,
+      "enumConstant": true,
+      "value": null
+    },
+    "Sample.Domain.Repositories.InMemoryUserRepository#_users": {
+      "kind": "field",
+      "displayName": "InMemoryUserRepository # _users",
+      "filePath": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs",
+      "line": 7,
+      "type": "Dictionary<int, User>",
+      "declaringClass": "Sample.Domain.Repositories.InMemoryUserRepository",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Services.UserService#_notifier": {
+      "kind": "field",
+      "displayName": "UserService # _notifier",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "line": 10,
+      "type": "INotifier",
+      "declaringClass": "Sample.Domain.Services.UserService",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Services.UserService#_repository": {
+      "kind": "field",
+      "displayName": "UserService # _repository",
+      "filePath": "src/Sample.Domain/Services/UserService.cs",
+      "line": 9,
+      "type": "IUserRepository",
+      "declaringClass": "Sample.Domain.Services.UserService",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    }
+  }
+}

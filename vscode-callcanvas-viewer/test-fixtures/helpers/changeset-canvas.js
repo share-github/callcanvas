@@ -205,6 +205,17 @@ const scenarios = {
         out._junctionExplicitlyExpanded = wv.normalizeWindowData(expandedJunction).collapsed;
         return out;
     },
+    // C# の入口（triggers: フレームワークが発火するイベントに登録されたハンドラ）: ⚡ バッジ。2 つ目以降は +N、ツールチップに全部
+    triggers(wv) {
+        const decor = w => wv.buildWindowChangeDecor(w).badges.map(b => b.cls + ' | ' + b.text + ' | ' + b.title);
+        return {
+            one: decor({ id: 'w1', triggers: ['placeButton.Click'] }),
+            many: decor({ id: 'w2', triggers: ['okButton.Click', 'applyButton.Click', 'menuItem.Click'] }),
+            withChange: decor({ id: 'w3', triggers: ['timer.Tick'], change: { status: 'modified' } }),
+            none: decor({ id: 'w4', triggers: [] }),
+            invalid: decor({ id: 'w5', triggers: 'timer.Tick' }),
+        };
+    },
     // Via (unchanged relay on the path): 経由 badge, shown expanded, plain connections, laid out in its island
     via(wv) {
         const sample = loadSample();

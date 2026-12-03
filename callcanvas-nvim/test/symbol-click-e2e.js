@@ -8,7 +8,9 @@
 // selectionchange of the click itself, 75 ms debounce) or the window moved under the pointer (hover
 // transform): the click then landed on .code-line or was not fired at all.
 //
-// usage: node test/symbol-click-e2e.js        (needs chromium and java; about 30 s)
+// The same Ctrl+click on a C# canvas (sample-project/sample-dotnet-app; needs dotnet and a restored sample).
+//
+// usage: node test/symbol-click-e2e.js        (needs chromium, java and dotnet; about 40 s)
 'use strict';
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
@@ -206,6 +208,42 @@ const TOKENS = [[10, 'Shape'], [10, 'Size'], [10, 'Circle'], [10, 'ShapeExceptio
         await mouse(page, 'mouseReleased', plain.x, plain.y, 0, { button: 'left', clickCount: 1 });
         await sleep(600);
         check('plain click on a token opens nothing', (await filePanel(page)) === null);
+
+        // 5) C#: the same tokens come from the C# analyzer (symbols / refs) — needs dotnet and a restored sample
+        const csRoot = path.join(__dirname, '..', '..', 'sample-project', 'sample-dotnet-app');
+        if (fs.existsSync(path.join(csRoot, 'src', 'Sample.Domain', 'obj', 'project.assets.json'))) {
+            try {
+                cli(['open', '--root', csRoot, '--file', path.join(csRoot, 'src/Sample.Domain/Services/UserService.cs'),
+                    '--line', '23', '--idle-timeout', '0']);
+                let csUrl = null;
+                for (let i = 0; i < 30 && !csUrl; i++) {
+                    const m = cli(['status', '--root', csRoot]).match(/newest\s+(\S+)/);
+                    csUrl = m && m[1];
+                    if (!csUrl) { await sleep(300); }
+                }
+                await page.send('Page.navigate', { url: csUrl });
+                await page.waitFor(`typeof currentData !== 'undefined' && currentData && document.querySelectorAll('.code-window#window-1 .symbol-ref').length > 0`, 60000);
+                await sleep(1500);
+                const csSymbols = await page.evaluate('currentData.symbols');
+                for (const [line, name] of [[23, 'User'], [26, 'User'], [26, '_repository'], [28, 'Email']]) {
+                    await hideFilePanel(page);
+                    await mouse(page, 'mouseMoved', 1550, 950, 0);
+                    await sleep(400);
+                    const p = await tokenCenter(page, line, name);
+                    if (!p) { check(`C# ${line}:${name}: token rendered`, false); continue; }
+                    await modClick(page, 'Control', p);
+                    await expectPanel(page, `C# Ctrl+click ${line}:${name}`, csSymbols, p.symbol, name);
+                }
+                // 定数はツールチップ（Validate の User.MaxNameLength）
+                const tip = await page.evaluate(`(() => { const t = [...document.querySelectorAll('.symbol-ref')]
+                    .find(e => e.dataset.symbol === 'Sample.Domain.Models.User#MaxNameLength'); return t ? decodeURIComponent(t.dataset.tip) : null; })()`);
+                check('C# constant has a tooltip', tip === 'static final int MaxNameLength = 50  (Sample.Domain.Models.User)', tip);
+            } finally {
+                try { cli(['stop', '--root', csRoot]); } catch { /* not running */ }
+            }
+        } else {
+            check('C#: sample-dotnet-app is restored (dotnet restore)', false);
+        }
     } catch (e) {
         check('no exception', false, e.stack || String(e));
     } finally {

@@ -1,0 +1,501 @@
+{
+  "autoLayout": true,
+  "metadata": {
+    "rootDir": "<workspace>",
+    "projectFile": "SampleDotnetApp.sln",
+    "analysis": {
+      "language": "csharp",
+      "root": "Sample.Domain.Reports.ReportBuilder#Summarize(IEnumerable<User>)",
+      "rootFilePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "rootWindowId": "window-1",
+      "direction": "outgoing",
+      "depth": -1
+    }
+  },
+  "windows": [
+    {
+      "id": "window-1",
+      "displayName": "ReportBuilder # Summarize",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "    public static string Summarize(IEnumerable<User> users)\n    {\n        using var builder = new ReportBuilder();\n        builder\n            .Add(Header)\n            .Add(Count(users).ToString(), 1);\n        foreach (var name in Map(users, u => u.Name))\n        {\n            builder.Add(name, 2);\n        }\n        if (TryFirst(users, out var first))\n        {\n            builder.Add(first.DisplayName);\n        }\n        return Render();\n\n        string Render() => string.Join(\"\\n\", Enumerable.Range(0, builder._lines.Count).Select(i => builder[i]));\n    }",
+      "startLine": 33,
+      "endLine": 50,
+      "refs": [
+        {
+          "line": 33,
+          "col": 47,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 35,
+          "col": 32,
+          "len": 13,
+          "symbol": "Sample.Domain.Reports.ReportBuilder"
+        },
+        {
+          "line": 37,
+          "col": 17,
+          "len": 6,
+          "symbol": "Sample.Domain.Reports.ReportBuilder#Header"
+        },
+        {
+          "line": 39,
+          "col": 47,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        },
+        {
+          "line": 45,
+          "col": 30,
+          "len": 11,
+          "symbol": "Sample.Domain.Models.User#DisplayName"
+        },
+        {
+          "line": 49,
+          "col": 73,
+          "len": 6,
+          "symbol": "Sample.Domain.Reports.ReportBuilder#_lines"
+        }
+      ]
+    },
+    {
+      "id": "window-2",
+      "displayName": "ReportBuilder # Add",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "    public ReportBuilder Add(string text)\n    {\n        return Add(text, 0);\n    }",
+      "startLine": 22,
+      "endLine": 25,
+      "refs": [
+        {
+          "line": 22,
+          "col": 11,
+          "len": 13,
+          "symbol": "Sample.Domain.Reports.ReportBuilder"
+        }
+      ]
+    },
+    {
+      "id": "window-3",
+      "displayName": "ReportBuilder # Count",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "    static int Count(IEnumerable<User> users) => users.Count();",
+      "startLine": 52,
+      "endLine": 52,
+      "refs": [
+        {
+          "line": 52,
+          "col": 33,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-4",
+      "displayName": "ReportBuilder # Add",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "    public ReportBuilder Add(string text, int indent)\n    {\n        _lines.Add(new Line(text, indent));\n        return this;\n    }",
+      "startLine": 27,
+      "endLine": 31,
+      "refs": [
+        {
+          "line": 27,
+          "col": 11,
+          "len": 13,
+          "symbol": "Sample.Domain.Reports.ReportBuilder"
+        },
+        {
+          "line": 29,
+          "col": 8,
+          "len": 6,
+          "symbol": "Sample.Domain.Reports.ReportBuilder#_lines"
+        },
+        {
+          "line": 29,
+          "col": 23,
+          "len": 4,
+          "symbol": "Sample.Domain.Reports.ReportBuilder.Line"
+        }
+      ]
+    },
+    {
+      "id": "window-5",
+      "displayName": "ReportBuilder # Map",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "    static IEnumerable<TResult> Map<TResult>(IEnumerable<User> users, Func<User, TResult> selector)\n    {\n        return users.Select(selector);\n    }",
+      "startLine": 54,
+      "endLine": 57,
+      "refs": [
+        {
+          "line": 54,
+          "col": 57,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 54,
+          "col": 75,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-6",
+      "displayName": "ReportBuilder # TryFirst",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "    static bool TryFirst(IEnumerable<User> users, out User first)\n    {\n        first = users.FirstOrDefault()!;\n        return first != null;\n    }",
+      "startLine": 59,
+      "endLine": 63,
+      "refs": [
+        {
+          "line": 59,
+          "col": 37,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        },
+        {
+          "line": 59,
+          "col": 54,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User"
+        }
+      ]
+    },
+    {
+      "id": "window-7",
+      "displayName": "User # DisplayName",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "language": "csharp",
+      "code": "    // 計算プロパティ（本体があるのでウィンドウになる）\n    public string DisplayName\n    {\n        get\n        {\n            return Status == UserStatus.Active ? Name : $\"{Name} (suspended)\";\n        }\n    }",
+      "startLine": 21,
+      "endLine": 28,
+      "refs": [
+        {
+          "line": 26,
+          "col": 19,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.User#Status"
+        },
+        {
+          "line": 26,
+          "col": 29,
+          "len": 10,
+          "symbol": "Sample.Domain.Models.UserStatus"
+        },
+        {
+          "line": 26,
+          "col": 40,
+          "len": 6,
+          "symbol": "Sample.Domain.Models.UserStatus#Active"
+        },
+        {
+          "line": 26,
+          "col": 49,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        },
+        {
+          "line": 26,
+          "col": 59,
+          "len": 4,
+          "symbol": "Sample.Domain.Models.User#Name"
+        }
+      ]
+    },
+    {
+      "id": "window-8",
+      "displayName": "ReportBuilder # this[]",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "    public string this[int index]\n    {\n        get { return _lines[index].Render(); }\n    }",
+      "startLine": 17,
+      "endLine": 20,
+      "refs": [
+        {
+          "line": 19,
+          "col": 21,
+          "len": 6,
+          "symbol": "Sample.Domain.Reports.ReportBuilder#_lines"
+        }
+      ]
+    },
+    {
+      "id": "window-9",
+      "displayName": "ReportBuilder.Line # Line",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "        public Line(string text, int indent)\n        {\n            _text = text;\n            _indent = indent;\n        }",
+      "startLine": 77,
+      "endLine": 81,
+      "refs": [
+        {
+          "line": 79,
+          "col": 12,
+          "len": 5,
+          "symbol": "Sample.Domain.Reports.ReportBuilder.Line#_text"
+        },
+        {
+          "line": 80,
+          "col": 12,
+          "len": 7,
+          "symbol": "Sample.Domain.Reports.ReportBuilder.Line#_indent"
+        }
+      ]
+    },
+    {
+      "id": "window-10",
+      "displayName": "ReportBuilder.Line # Render",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "language": "csharp",
+      "code": "        public string Render() => new string(' ', _indent * 2) + _text;",
+      "startLine": 83,
+      "endLine": 83,
+      "refs": [
+        {
+          "line": 83,
+          "col": 50,
+          "len": 7,
+          "symbol": "Sample.Domain.Reports.ReportBuilder.Line#_indent"
+        },
+        {
+          "line": 83,
+          "col": 65,
+          "len": 5,
+          "symbol": "Sample.Domain.Reports.ReportBuilder.Line#_text"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection-1",
+      "from": "window-1",
+      "to": "window-2",
+      "callLine": 37,
+      "callEndLine": 37,
+      "callEndCol": 24
+    },
+    {
+      "id": "connection-2",
+      "from": "window-1",
+      "to": "window-3",
+      "callLine": 38,
+      "callEndLine": 38,
+      "callEndCol": 29
+    },
+    {
+      "id": "connection-3",
+      "from": "window-1",
+      "to": "window-4",
+      "callLine": 38,
+      "callEndLine": 38,
+      "callEndCol": 44
+    },
+    {
+      "id": "connection-4",
+      "from": "window-1",
+      "to": "window-5",
+      "callLine": 39,
+      "callEndLine": 39,
+      "callEndCol": 52
+    },
+    {
+      "id": "connection-5",
+      "from": "window-1",
+      "to": "window-4",
+      "callLine": 41,
+      "callEndLine": 41,
+      "callEndCol": 32
+    },
+    {
+      "id": "connection-6",
+      "from": "window-1",
+      "to": "window-6",
+      "callLine": 43,
+      "callEndLine": 43,
+      "callEndCol": 42
+    },
+    {
+      "id": "connection-7",
+      "from": "window-1",
+      "to": "window-7",
+      "callLine": 45,
+      "callEndLine": 45,
+      "callEndCol": 41
+    },
+    {
+      "id": "connection-8",
+      "from": "window-1",
+      "to": "window-2",
+      "callLine": 45,
+      "callEndLine": 45,
+      "callEndCol": 42
+    },
+    {
+      "id": "connection-9",
+      "from": "window-1",
+      "to": "window-8",
+      "callLine": 49,
+      "callEndLine": 49,
+      "callEndCol": 109
+    },
+    {
+      "id": "connection-10",
+      "from": "window-2",
+      "to": "window-4",
+      "callLine": 24,
+      "callEndLine": 24,
+      "callEndCol": 27
+    },
+    {
+      "id": "connection-11",
+      "from": "window-4",
+      "to": "window-9",
+      "callLine": 29,
+      "callEndLine": 29,
+      "callEndCol": 41
+    },
+    {
+      "id": "connection-12",
+      "from": "window-8",
+      "to": "window-10",
+      "callLine": 19,
+      "callEndLine": 19,
+      "callEndCol": 43
+    }
+  ],
+  "symbols": {
+    "Sample.Domain.Models.User": {
+      "kind": "type",
+      "displayName": "User",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 9,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Models.User#DisplayName": {
+      "kind": "field",
+      "displayName": "User # DisplayName",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 22,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Name": {
+      "kind": "field",
+      "displayName": "User # Name",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 15,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.User#Status": {
+      "kind": "field",
+      "displayName": "User # Status",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 19,
+      "type": "UserStatus",
+      "declaringClass": "Sample.Domain.Models.User",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Models.UserStatus": {
+      "kind": "type",
+      "displayName": "UserStatus",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 3,
+      "typeKind": "enum"
+    },
+    "Sample.Domain.Models.UserStatus#Active": {
+      "kind": "field",
+      "displayName": "UserStatus # Active",
+      "filePath": "src/Sample.Domain/Models/User.cs",
+      "line": 5,
+      "type": "UserStatus",
+      "declaringClass": "Sample.Domain.Models.UserStatus",
+      "static": true,
+      "final": true,
+      "enumConstant": true,
+      "value": null
+    },
+    "Sample.Domain.Reports.ReportBuilder": {
+      "kind": "type",
+      "displayName": "ReportBuilder",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "line": 6,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Reports.ReportBuilder#Header": {
+      "kind": "field",
+      "displayName": "ReportBuilder # Header",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "line": 8,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Reports.ReportBuilder",
+      "static": true,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Reports.ReportBuilder#_lines": {
+      "kind": "field",
+      "displayName": "ReportBuilder # _lines",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "line": 15,
+      "type": "List<Line>",
+      "declaringClass": "Sample.Domain.Reports.ReportBuilder",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Reports.ReportBuilder.Line": {
+      "kind": "type",
+      "displayName": "ReportBuilder.Line",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "line": 72,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Reports.ReportBuilder.Line#_indent": {
+      "kind": "field",
+      "displayName": "ReportBuilder.Line # _indent",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "line": 75,
+      "type": "int",
+      "declaringClass": "Sample.Domain.Reports.ReportBuilder.Line",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Reports.ReportBuilder.Line#_text": {
+      "kind": "field",
+      "displayName": "ReportBuilder.Line # _text",
+      "filePath": "src/Sample.Domain/Reports/ReportBuilder.cs",
+      "line": 74,
+      "type": "string",
+      "declaringClass": "Sample.Domain.Reports.ReportBuilder.Line",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    }
+  }
+}

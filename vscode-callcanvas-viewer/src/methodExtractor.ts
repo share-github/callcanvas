@@ -235,8 +235,9 @@ export function removeGenerics(type: string): string {
 /**
  * Detect analysis language from file path (extension host side)
  */
-export function detectAnalysisLanguage(filePath: string): 'java' | 'javascript' | 'typescript' | null {
+export function detectAnalysisLanguage(filePath: string): 'java' | 'javascript' | 'typescript' | 'csharp' | null {
     if (filePath.endsWith('.java')) return 'java';
+    if (filePath.endsWith('.cs')) return 'csharp';
     if (/\.(ts|tsx)$/.test(filePath)) return 'typescript';
     if (/\.(js|jsx|mjs|cjs)$/.test(filePath)) return 'javascript';
     return null;

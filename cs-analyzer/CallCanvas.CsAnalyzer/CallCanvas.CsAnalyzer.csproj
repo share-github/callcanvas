@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- framework-dependent。.NET 10 以降のランタイムで動く（Roslyn の MSBuildWorkspace 5.x が net10.0 向けのため。新しいメジャー版へも進む） -->
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>callcanvas-cs-analyzer</AssemblyName>
+    <RootNamespace>CallCanvas.CsAnalyzer</RootNamespace>
+    <Version>0.1.4</Version>
+    <!-- dotnet callcanvas-cs-analyzer.dll で起動する（RID ごとの実行ファイルは作らない） -->
+    <UseAppHost>false</UseAppHost>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.12.0" />
+    <!-- sln / slnx の構成（どのプロジェクトをビルドするか）を読む。MSBuildWorkspace 5.12.0 が依存している版と同じ -->
+    <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
+  </ItemGroup>
+
+</Project>

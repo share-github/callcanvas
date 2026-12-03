@@ -33,6 +33,7 @@ EXT_DIRS=(
   vscode-java-call-hierarchy
   vscode-javascript-call-hierarchy
   vscode-typescript-call-hierarchy
+  vscode-csharp-call-hierarchy
   vscode-callcanvas-viewer
 )
 

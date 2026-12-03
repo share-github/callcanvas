@@ -1,0 +1,1 @@
+{ "description": "incoming --depth 1: virtual の呼び出し元と、override からの base 呼び出し", "file": "src/Sample.Domain/Notifications/NotifierBase.cs", "root": "Sample.Domain.Notifications.NotifierBase#Format(string)", "direction": "incoming", "depth": 1 }

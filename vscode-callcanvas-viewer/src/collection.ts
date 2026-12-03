@@ -3,7 +3,7 @@
  *
  * 呼び出し側（AI など）が渡したファイルの一覧を 1 枚に描く。CallCanvas はファイルどうしの関係を推測しない
  * （Controller からテンプレートを引く等はしない）。描き方は既存の解析単位のまま:
- *   - Java / JS / TS ＋行 = その行のメソッド（関数）を root にした呼び出し階層（既存の analyzeMethod の結果）
+ *   - Java / C# / JS / TS ＋行 = その行のメソッド（関数）を root にした呼び出し階層（既存の analyzeMethod の結果）
  *   - それ以外（テンプレート・xml・sql 等）と行の無いファイル = ファイル全体のファイル単位ウィンドウ
  *   - 渡されたテンプレートどうしは include 辺（jsCallHierarchy.collectIncludeEdges。Export HTML Include Map と同じ）で結ぶ
  *     （渡されていないテンプレートは引かない）
@@ -41,7 +41,7 @@ export type ComposeCollectionResult = {
     errors: string[];
 };
 
-/** 呼び出し階層を作る項目か（Java / JS / TS で行がある） */
+/** 呼び出し階層を作る項目か（Java / C# / JS / TS で行がある） */
 export function isAnalysisItem(item: CollectionItem): boolean {
     return typeof item.line === 'number' && item.line > 0 && detectAnalysisLanguage(item.file) !== null;
 }

@@ -1,0 +1,1 @@
+{ "description": "ハンドラの呼び出し元: 登録した場所（メソッドグループ）と、イベントの発火（?.Invoke と .NET Framework 時代の var handler = E; handler(...)）からルートまで", "file": "src/Sample.Domain/Events/RegistrySubscribers.cs", "root": "Sample.Domain.Events.RegistryMetrics#Increment(object?,UserEventArgs)", "direction": "incoming" }

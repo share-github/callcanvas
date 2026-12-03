@@ -825,5 +825,193 @@
       },
       "methodDataUnchanged": true
     }
+  },
+  {
+    "label": "C#: .cs は依存のあるファイルとして数え、C# 拡張の結果（java に足したもの。id は file-cs-N）の fileDeps が接続になる・.ts は線なし",
+    "input": {
+      "methodData": {
+        "autoLayout": false,
+        "windows": [
+          {
+            "id": "w1",
+            "filePath": "src/Api/UsersController.cs",
+            "displayName": "UsersController # Get",
+            "startLine": 20,
+            "code": "a",
+            "lineComments": {
+              "25": "入口"
+            }
+          },
+          {
+            "id": "w2",
+            "filePath": "src/Domain/UserService.cs",
+            "displayName": "UserService # FindUser",
+            "startLine": 18,
+            "code": "b"
+          },
+          {
+            "id": "w3",
+            "filePath": "web/app.ts",
+            "displayName": "app # init",
+            "startLine": 1,
+            "code": "c"
+          }
+        ],
+        "connections": [
+          {
+            "from": "w1",
+            "to": "w2",
+            "callLine": 25
+          }
+        ]
+      },
+      "shownIds": [
+        "w1",
+        "w2",
+        "w3"
+      ],
+      "reply": {
+        "java": {
+          "windows": [
+            {
+              "id": "file-cs-1",
+              "filePath": "src/Api/UsersController.cs",
+              "displayName": "UsersController.cs",
+              "startLine": 1,
+              "code": "class UsersController {}",
+              "windowType": "file",
+              "refs": [
+                {
+                  "line": 12,
+                  "col": 21,
+                  "len": 12,
+                  "symbol": "Domain.IUserService"
+                }
+              ]
+            },
+            {
+              "id": "file-cs-2",
+              "filePath": "src/Domain/UserService.cs",
+              "displayName": "UserService.cs",
+              "startLine": 1,
+              "code": "class UserService {}",
+              "windowType": "file"
+            }
+          ],
+          "symbols": {
+            "Domain.IUserService": {
+              "kind": "type",
+              "displayName": "IUserService",
+              "filePath": "src/Domain/IUserService.cs",
+              "line": 5,
+              "typeKind": "interface"
+            }
+          },
+          "fileDeps": [
+            {
+              "from": "file-cs-1",
+              "to": "file-cs-2",
+              "lines": [
+                12,
+                14
+              ]
+            }
+          ]
+        },
+        "others": [
+          {
+            "filePath": "web/app.ts",
+            "code": "function init() {}"
+          }
+        ],
+        "missing": []
+      }
+    },
+    "expected": {
+      "filePaths": [
+        "src/Api/UsersController.cs",
+        "src/Domain/UserService.cs",
+        "web/app.ts"
+      ],
+      "requestPaths": [
+        "src/Api/UsersController.cs",
+        "src/Domain/UserService.cs",
+        "web/app.ts"
+      ],
+      "javaPaths": [
+        "src/Api/UsersController.cs",
+        "src/Domain/UserService.cs"
+      ],
+      "data": {
+        "autoLayout": true,
+        "windows": [
+          {
+            "id": "file-cs-1",
+            "filePath": "src/Api/UsersController.cs",
+            "displayName": "UsersController.cs",
+            "startLine": 1,
+            "code": "class UsersController {}",
+            "windowType": "file",
+            "refs": [
+              {
+                "line": 12,
+                "col": 21,
+                "len": 12,
+                "symbol": "Domain.IUserService"
+              }
+            ],
+            "lineComments": {
+              "25": "入口"
+            }
+          },
+          {
+            "id": "file-cs-2",
+            "filePath": "src/Domain/UserService.cs",
+            "displayName": "UserService.cs",
+            "startLine": 1,
+            "code": "class UserService {}",
+            "windowType": "file"
+          },
+          {
+            "id": "file-other-1",
+            "filePath": "web/app.ts",
+            "displayName": "app.ts",
+            "startLine": 1,
+            "code": "function init() {}",
+            "windowType": "file"
+          }
+        ],
+        "connections": [
+          {
+            "from": "file-cs-1",
+            "to": "file-cs-2",
+            "callLine": 12,
+            "lines": [
+              12,
+              14
+            ]
+          }
+        ],
+        "symbols": {
+          "Domain.IUserService": {
+            "kind": "type",
+            "displayName": "IUserService",
+            "filePath": "src/Domain/IUserService.cs",
+            "line": 5,
+            "typeKind": "interface"
+          }
+        }
+      },
+      "summary": {
+        "files": 3,
+        "java": 2,
+        "withoutDeps": 1,
+        "deps": 1,
+        "missing": [],
+        "canvasContent": 0,
+        "droppedComments": 0
+      },
+      "methodDataUnchanged": true
+    }
   }
 ]

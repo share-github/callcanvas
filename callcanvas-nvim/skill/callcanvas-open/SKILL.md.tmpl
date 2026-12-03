@@ -69,7 +69,7 @@ the templates it renders and their fragments, the scripts they load, config, SQL
 {{CALLCANVAS}} collection --batch /tmp/callcanvas-collection.json --name owner-details{{HOST_ARGS}}
 ```
 
-- A Java / JS / TS file **with a line** = the call hierarchy rooted at the method there (the same
+- A Java / C# / JS / TS file **with a line** = the call hierarchy rooted at the method there (the same
   analysis as `open`). Any other file (templates, xml, sql, properties …), or a file without a line,
   = one window with the whole file. Roots that share callees end up in one island.
 - The templates you pass are linked by their includes (th:replace / th:insert, JSP / FreeMarker
@@ -79,7 +79,7 @@ the templates it renders and their fragments, the scripts they load, config, SQL
 - `--name` names the canvas (`集合 <name>`) and its file
   (`build/call-hierarchy-output/callcanvas_collection_<name>.json`); the same name again rebuilds it.
 - It prints the URL; items it could not draw follow as `FAILED <file[:line]> — <reason>` (exit 1;
-  the rest is still drawn: a Java / JS / TS line without a method is drawn as the whole file).
+  the rest is still drawn: a Java / C# / JS / TS line without a method is drawn as the whole file).
   Fix and run again with the same name.
 
 ## After opening

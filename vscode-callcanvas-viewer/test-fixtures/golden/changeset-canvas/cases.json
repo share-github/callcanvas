@@ -544,5 +544,25 @@
         "relayouts": 6
       }
     ]
+  },
+  {
+    "label": "C# の入口（triggers）: ⚡ バッジ（2 つ目以降は +N、ツールチップに全部）。変更の札と並ぶ。配列でなければ出さない",
+    "input": {
+      "scenario": "triggers"
+    },
+    "expected": {
+      "one": [
+        "wt-badge wt-trigger | ⚡ placeButton.Click | 入口: フレームワークが発火するイベントに登録されたハンドラ（画面操作・タイマー等）\nplaceButton.Click"
+      ],
+      "many": [
+        "wt-badge wt-trigger | ⚡ okButton.Click +2 | 入口: フレームワークが発火するイベントに登録されたハンドラ（画面操作・タイマー等）\nokButton.Click\napplyButton.Click\nmenuItem.Click"
+      ],
+      "withChange": [
+        "wt-badge wt-trigger | ⚡ timer.Tick | 入口: フレームワークが発火するイベントに登録されたハンドラ（画面操作・タイマー等）\ntimer.Tick",
+        "change-badge change-badge-modified | 変更 | ファイルの変更種別: modified"
+      ],
+      "none": [],
+      "invalid": []
+    }
   }
 ]

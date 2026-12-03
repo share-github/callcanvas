@@ -22,7 +22,7 @@
 
 /** What produced (or will reproduce) a canvas. Persisted as `metadata.analysis`. */
 export interface AnalysisRecord {
-    /** 'java' | 'typescript' | 'javascript' */
+    /** 'java' | 'typescript' | 'javascript' | 'csharp' */
     language?: string;
     /** Fully resolved root method signature passed to the analyzer. */
     root?: string;

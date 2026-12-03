@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { log, logError, showDebugOutput } from './logger';
 import { analyzeNextLevelJS, reanalyzeRootJS } from './jsAnalyzer';
 import { analyzeNextLevelTS, reanalyzeRootTS } from './tsAnalyzer';
+import { analyzeFromWindowCS, reanalyzeRootCS } from './csAnalyzer';
 import { analyzeNextLevelJava, analyzeIncomingCallsJava, reanalyzeRootJava } from './javaAnalyzer';
 import { extractMethodName, detectAnalysisLanguage } from './methodExtractor';
 import {
@@ -23,6 +24,7 @@ import { openChangeSet, refreshLiveChangeSet } from './changeSetCommand';
 import { isCollectionCanvas } from './collection';
 import { OpenCollectionArg, openCollection } from './collectionCommand';
 import { parseJacocoCoverage } from './coverageParser';
+import { readSourceFile } from './sourceText';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('CallCanvas Viewer extension is now active');
@@ -701,6 +703,8 @@ async function analyzeNextLevel(
         await analyzeNextLevelJava(windowData, panel, context, activeJsonPath, workspaceRoot);
     } else if (lang === 'typescript') {
         await analyzeNextLevelTS(windowData, panel, context, activeJsonPath);
+    } else if (lang === 'csharp') {
+        await analyzeFromWindowCS(windowData, panel, 'outgoing', 1);
     } else if (lang === 'javascript') {
         await analyzeNextLevelJS(windowData, panel, context, activeJsonPath);
     } else {
@@ -743,6 +747,8 @@ async function analyzeIncomingCalls(
     perfSection(`analyzeIncomingCalls (${lang || 'unknown'})`);
     if (lang === 'java') {
         await analyzeIncomingCallsJava(windowData, panel, context, activeJsonPath, workspaceRoot, depth, progressTitle);
+    } else if (lang === 'csharp') {
+        await analyzeFromWindowCS(windowData, panel, 'incoming', depth, progressTitle);
     } else if (lang === 'javascript' || lang === 'typescript') {
         vscode.window.showInformationMessage('Incoming calls解析はJS/TSでは未対応です（将来対応予定）');
     } else {
@@ -765,11 +771,11 @@ async function analyzeToRoot(
     log(`  filePath: ${windowData.filePath}`);
     log(`  startLine: ${windowData.startLine}`);
 
-    // Java only — show clear message before delegating
+    // Java / C# only — show clear message before delegating
     const lang = detectAnalysisLanguage(windowData.filePath);
     perfSection(`analyzeToRoot (${lang || 'unknown'})`);
-    if (lang !== 'java') {
-        vscode.window.showWarningMessage('ルートまで解析はJavaファイルのみ対応です');
+    if (lang !== 'java' && lang !== 'csharp') {
+        vscode.window.showWarningMessage('ルートまで解析はJava / C# ファイルのみ対応です');
         return;
     }
 
@@ -824,7 +830,7 @@ async function reanalyzeRootMethod(
     const probeRoot = pickRootWindow(currentJson.windows, currentJson.connections, record.rootWindowId);
     const langPath = record.rootFilePath || (probeRoot ? probeRoot.filePath : '');
     const lang = record.language || detectAnalysisLanguage(langPath);
-    if (lang !== 'java' && lang !== 'typescript' && lang !== 'javascript') {
+    if (lang !== 'java' && lang !== 'typescript' && lang !== 'javascript' && lang !== 'csharp') {
         vscode.window.showWarningMessage('この言語の再解析は未対応です');
         return;
     }
@@ -860,6 +866,9 @@ async function reanalyzeRootMethod(
         }
         if (lang === 'typescript') {
             return reanalyzeRootTS(plan, absoluteFilePath);
+        }
+        if (lang === 'csharp') {
+            return reanalyzeRootCS(plan, absoluteFilePath);
         }
         return reanalyzeRootJS(plan, absoluteFilePath, activeJsonPath);
     });
@@ -928,8 +937,9 @@ function backupJsonFile(fsPath: string): string | null {
  * This handles multi-module projects where filePath is relative to the multi-module root.
  */
 /**
- * 「📁 ファイル単位で表示」: the whole files of the canvas' windows and, for Java, the written type references
- * between them (javaCallHierarchy.analyzeFileDeps). Replies `fileDepsResult` { requestId, java, others, missing }
+ * 「📁 ファイル単位で表示」: the whole files of the canvas' windows and, for Java / C#, the written type references
+ * between them (javaCallHierarchy.analyzeFileDeps / csCallHierarchy.analyzeFileDeps; the C# result is added to `java`).
+ * Replies `fileDepsResult` { requestId, java, others, missing }
  * or { requestId, error } to the webview. java.windows[].filePath is set back to the canvas' filePath.
  */
 async function requestFileDeps(requestId: number, filePaths: string[], panel: vscode.WebviewPanel, activeJsonPath: vscode.Uri | undefined) {
@@ -943,10 +953,12 @@ async function requestFileDeps(requestId: number, filePaths: string[], panel: vs
         const missing = resolved.filter(r => !isFile(r.abs)).map(r => r.filePath);
         const readable = resolved.filter(r => isFile(r.abs));
         const isJava = (p: string) => /\.java$/i.test(p);
+        const isCs = (p: string) => /\.cs$/i.test(p);
         const javaFiles = readable.filter(r => isJava(r.filePath));
-        const others = readable.filter(r => !isJava(r.filePath)).map(r => ({
+        const csFiles = readable.filter(r => isCs(r.filePath));
+        const others = readable.filter(r => !isJava(r.filePath) && !isCs(r.filePath)).map(r => ({
             filePath: r.filePath,
-            code: fs.readFileSync(r.abs, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '')
+            code: readSourceFile(r.abs).replace(/\r\n/g, '\n').replace(/\n$/, '')
         }));
         let java: any = null;
         if (javaFiles.length > 0) {
@@ -968,7 +980,30 @@ async function requestFileDeps(requestId: number, filePaths: string[], panel: vs
                 if (i < javaFiles.length) w.filePath = javaFiles[i].filePath;
             });
         }
-        log(`File mode: ${readable.length} file(s) (${javaFiles.length} Java), ${java?.fileDeps?.length || 0} dependencies, ${missing.length} missing`);
+        if (csFiles.length > 0) {
+            // C# は C# 拡張（csCallHierarchy.analyzeFileDeps。出力の形は Java と同じ）。Webview には Java の結果に足して渡す（ウィンドウの id は file-cs-N）
+            let result: { success: boolean; data?: any; error?: string } | undefined;
+            try {
+                result = await vscode.commands.executeCommand<{ success: boolean; data?: any; error?: string }>(
+                    'csCallHierarchy.analyzeFileDeps', { files: csFiles.map(r => r.abs) });
+            } catch (error) {
+                reply({ error: `C# の依存を解析できません（C# Call Hierarchy 拡張が必要です）: ${error}` });
+                return;
+            }
+            if (!result || !result.success) {
+                reply({ error: result?.error || 'C# の依存の解析に失敗しました' });
+                return;
+            }
+            const cs = result.data || {};
+            (cs.windows || []).forEach((w: any, i: number) => {
+                if (i < csFiles.length) w.filePath = csFiles[i].filePath;
+            });
+            java = java || { windows: [], symbols: {}, fileDeps: [] };
+            java.windows = [...(java.windows || []), ...(cs.windows || [])];
+            java.symbols = { ...(java.symbols || {}), ...(cs.symbols || {}) };
+            java.fileDeps = [...(java.fileDeps || []), ...(cs.fileDeps || [])];
+        }
+        log(`File mode: ${readable.length} file(s) (${javaFiles.length} Java, ${csFiles.length} C#), ${java?.fileDeps?.length || 0} dependencies, ${missing.length} missing`);
         reply({ java, others, missing });
     } catch (error) {
         logError(`File mode failed: ${error}`);

@@ -1,0 +1,1 @@
+{ "description": "incoming をルートまで: 実装 ← interface の宣言 ← 呼び出し元", "file": "src/Sample.Domain/Repositories/InMemoryUserRepository.cs", "root": "Sample.Domain.Repositories.InMemoryUserRepository#FindById(int)", "direction": "incoming" }

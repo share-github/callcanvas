@@ -18,6 +18,7 @@ const EXTENSIONS = [
     { id: 'share-github.java-call-hierarchy', dirName: 'vscode-java-call-hierarchy' },
     { id: 'share-github.javascript-call-hierarchy', dirName: 'vscode-javascript-call-hierarchy' },
     { id: 'share-github.typescript-call-hierarchy', dirName: 'vscode-typescript-call-hierarchy' },
+    { id: 'share-github.csharp-call-hierarchy', dirName: 'vscode-csharp-call-hierarchy' },
     // The viewer activates last so the language extensions' API commands already exist.
     { id: 'share-github.callcanvas-viewer', dirName: 'vscode-callcanvas-viewer' }
 ];

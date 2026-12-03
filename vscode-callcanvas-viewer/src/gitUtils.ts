@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { exec, spawn } from 'child_process';
+import { execFile, spawn } from 'child_process';
+import { decodeGitOutput, decodeSource, readSourceFile } from './sourceText';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -273,10 +274,10 @@ export type ChangedFile = {
     hunks: DiffHunk[];
 };
 
-export type BlockKind = 'java' | 'clientside' | 'xml' | 'sql' | 'other';
+export type BlockKind = 'java' | 'csharp' | 'clientside' | 'xml' | 'sql' | 'other';
 
-/** ブロックの表示順（契約: java, clientside, xml, sql, other） */
-export const BLOCK_ORDER: BlockKind[] = ['java', 'clientside', 'xml', 'sql', 'other'];
+/** ブロックの表示順（契約: java, csharp, clientside, xml, sql, other） */
+export const BLOCK_ORDER: BlockKind[] = ['java', 'csharp', 'clientside', 'xml', 'sql', 'other'];
 
 /** git のツリーが空のときの hash（親の無いルートコミットの比較元） */
 const EMPTY_TREE_HASH = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -313,7 +314,9 @@ async function gitText(cwd: string, args: string[], input?: string, env?: Record
 export async function getRepoRoot(cwd: string): Promise<string | null> {
     const r = await runGit(cwd, ['rev-parse', '--show-toplevel']);
     if (r.code !== 0) return null;
-    return r.stdout.toString('utf-8').trim() || null;
+    const top = r.stdout.toString('utf-8').trim();
+    // Windows の git は D:/a/b と / で区切って返すので、ほかのパス（path.join 等）と比べられるよう OS の形にする
+    return top ? path.resolve(top) : null;
 }
 
 /** rev をコミットの完全な hash にする。'-' 始まり（オプション扱いになる）や存在しない rev はエラー */
@@ -532,7 +535,10 @@ export async function getChangeSetFiles(cwd: string, range: ResolvedChangeSet): 
     const common = ['diff', '-M', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=dirty'];
     const paths = range.excludeCallcanvasOutputs ? ['.', ...CALLCANVAS_OUTPUT_PATHSPECS] : [];
     const nameStatus = await gitText(cwd, [...common, '--name-status', '-z', ...revs, '--', ...paths]);
-    const patch = await gitText(cwd, [...common, '--unified=0', '--src-prefix=a/', '--dst-prefix=b/', ...revs, '--', ...paths]);
+    // 本文の行はファイルの文字コード（Shift_JIS 等）のまま出るので、行ごとに読む（decodeGitOutput）
+    const patchRun = await runGit(cwd, [...common, '--unified=0', '--src-prefix=a/', '--dst-prefix=b/', ...revs, '--', ...paths]);
+    if (patchRun.code !== 0) throw new Error(`git diff failed: ${patchRun.stderr.trim()}`);
+    const patch = decodeGitOutput(patchRun.stdout);
 
     const diffs = parseGitDiffDetailed(patch);
     const byPath = new Map<string, FileDiff>();
@@ -553,13 +559,13 @@ export async function getFileAtRevision(cwd: string, rev: string, filePath: stri
     if (!rev || rev.startsWith('-')) throw new Error(`Invalid revision: '${rev}'`);
     const r = await runGit(cwd, ['show', '--no-textconv', `${rev}:${filePath}`]);
     if (r.code !== 0) return null;
-    return r.stdout.toString('utf-8');
+    return decodeSource(r.stdout);
 }
 
 /** head 時点の内容。head が null（作業ツリー）なら作業ツリーのファイルを読む。無ければ null */
 export async function getHeadContent(cwd: string, range: ResolvedChangeSet, filePath: string): Promise<string | null> {
     if (range.head) return getFileAtRevision(cwd, range.head, filePath);
-    try { return fs.readFileSync(path.join(cwd, filePath), 'utf-8'); } catch { return null; }
+    try { return readSourceFile(path.join(cwd, filePath)); } catch { return null; }
 }
 
 /** base 時点の内容（削除ファイル・削除メソッドの表示用）。無ければ null */
@@ -625,7 +631,7 @@ const CLIENTSIDE_EXTENSIONS = new Set([
 
 /**
  * ファイルパスをブロックに分類する。拡張子（大小文字無視）で決め、分類できないものはすべて other。
- * java: .java / clientside: 既存の JS・TS 拡張が扱うテンプレートと JS・TS / xml: .xml / sql: .sql
+ * java: .java / csharp: .cs / clientside: 既存の JS・TS 拡張が扱うテンプレートと JS・TS / xml: .xml / sql: .sql
  */
 export function classifyBlock(filePath: string): BlockKind {
     const base = (filePath || '').split(/[\\/]/).pop() || '';
@@ -633,6 +639,7 @@ export function classifyBlock(filePath: string): BlockKind {
     if (dot < 0) return 'other';
     const ext = base.substring(dot).toLowerCase();
     if (ext === '.java') return 'java';
+    if (ext === '.cs') return 'csharp';
     if (ext === '.xml') return 'xml';
     if (ext === '.sql') return 'sql';
     if (CLIENTSIDE_EXTENSIONS.has(ext)) return 'clientside';
@@ -641,7 +648,7 @@ export function classifyBlock(filePath: string): BlockKind {
 
 /** ファイルをブロックごとに分ける。全ブロックのキーを持ち、入力の数 = 各配列の長さの合計 */
 export function classifyFiles<T extends { filePath: string }>(files: T[]): Record<BlockKind, T[]> {
-    const res: Record<BlockKind, T[]> = { java: [], clientside: [], xml: [], sql: [], other: [] };
+    const res: Record<BlockKind, T[]> = { java: [], csharp: [], clientside: [], xml: [], sql: [], other: [] };
     for (const f of files) res[classifyBlock(f.filePath)].push(f);
     return res;
 }
@@ -658,15 +665,14 @@ export async function getCommitChanges(commitHash: string, panel: vscode.Webview
         }
 
         const workspaceRoot = workspaceFolders[0].uri.fsPath;
-        const gitCommand = `git show -m ${commitHash} --unified=0 --no-color`;
-
-        exec(gitCommand, { cwd: workspaceRoot, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
+        // 本文の行はファイルの文字コードのまま出るので Buffer で受けて行ごとに読む（シェルは通さない）
+        execFile('git', ['show', '-m', commitHash, '--unified=0', '--no-color'], { cwd: workspaceRoot, maxBuffer: 10 * 1024 * 1024, encoding: 'buffer' }, (error, stdout, stderr) => {
             if (error) {
-                vscode.window.showErrorMessage(`Git error: ${stderr || error.message}`);
+                vscode.window.showErrorMessage(`Git error: ${stderr.toString('utf-8') || error.message}`);
                 return;
             }
 
-            const diffs = parseGitDiffDetailed(stdout);
+            const diffs = parseGitDiffDetailed(decodeGitOutput(stdout));
             panel.webview.postMessage({
                 command: 'commitDiffDetails',
                 diffs: diffs
@@ -691,15 +697,13 @@ export async function getWorkbenchChanges(panel: vscode.WebviewPanel): Promise<v
         }
 
         const workspaceRoot = workspaceFolders[0].uri.fsPath;
-        const gitCommand = 'git diff HEAD --unified=0 --no-color';
-
-        exec(gitCommand, { cwd: workspaceRoot, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
+        execFile('git', ['diff', 'HEAD', '--unified=0', '--no-color'], { cwd: workspaceRoot, maxBuffer: 10 * 1024 * 1024, encoding: 'buffer' }, (error, stdout, stderr) => {
             if (error) {
-                vscode.window.showErrorMessage(`Git error: ${stderr || error.message}`);
+                vscode.window.showErrorMessage(`Git error: ${stderr.toString('utf-8') || error.message}`);
                 return;
             }
 
-            const diffs = parseGitDiffDetailed(stdout);
+            const diffs = parseGitDiffDetailed(decodeGitOutput(stdout));
             panel.webview.postMessage({
                 command: 'commitDiffDetails',
                 diffs: diffs

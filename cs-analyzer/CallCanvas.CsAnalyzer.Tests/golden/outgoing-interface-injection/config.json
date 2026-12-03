@@ -1,0 +1,1 @@
+{ "description": "Controller → interface（IUserService）→ 実装、拡張メソッド、複数行の呼び出し、コンストラクタ、本体のあるプロパティ、abstract / virtual / override と base 呼び出し。深さは制限なし", "file": "src/Sample.Api/Controllers/UsersController.cs", "root": "Sample.Api.Controllers.UsersController#Create(string,string)" }

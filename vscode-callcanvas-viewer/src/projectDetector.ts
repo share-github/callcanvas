@@ -152,7 +152,8 @@ export function findSubModules(multiModuleRoot: string): string[] {
 
 /**
  * Find the analyzer JAR file
- * Priority: 1. Java Call Hierarchy extension's JAR, 2. CallCanvas Viewer's bundled JAR, 3. Development paths
+ * Priority: 1. Java Call Hierarchy extension's JAR, 2. Development paths.
+ * The Viewer bundles no JAR (it carried an old JavaParser analyzer that ran silently without the Java extension).
  */
 export function findAnalyzerJar(context: vscode.ExtensionContext, workspaceRoot: string): string | null {
     // 1. Java Call Hierarchy extension's resources (production: JAR is bundled there)
@@ -165,14 +166,7 @@ export function findAnalyzerJar(context: vscode.ExtensionContext, workspaceRoot:
         }
     }
 
-    // 2. CallCanvas Viewer's own bundled resources (legacy fallback)
-    const bundledJar = path.join(context.extensionPath, 'resources', 'java-call-hierarchy-analyzer.jar');
-    if (fs.existsSync(bundledJar)) {
-        log(`Found analyzer JAR (bundled): ${bundledJar}`);
-        return bundledJar;
-    }
-
-    // 3. Development: scan app/build/libs for any matching JAR
+    // 2. Development: scan app/build/libs for any matching JAR
     const devDirs = [
         path.join(workspaceRoot, 'app/build/libs'),
         path.join(workspaceRoot, '.devcontainer/vscode-extension/callcanvas-viewer'),

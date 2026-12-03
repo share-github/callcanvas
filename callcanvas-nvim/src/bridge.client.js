@@ -227,13 +227,14 @@
         }
     }
 
-    // The viewer ships a custom highlight.js bundle with java / javascript /
+    // The viewer ships a custom highlight.js bundle with java / csharp / javascript /
     // typescript / xml only; anything else falls back to plaintext (which hljs core
     // always provides). Same check viewer.js does before highlighting.
     function languageFor(path) {
         var ext = String(path).toLowerCase().split('.').pop();
         var map = {
             java: 'java',
+            cs: 'csharp',
             js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
             ts: 'typescript', tsx: 'typescript',
             html: 'xml', htm: 'xml', jsp: 'xml', xml: 'xml', xsd: 'xml'

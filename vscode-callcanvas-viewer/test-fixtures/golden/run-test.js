@@ -156,6 +156,12 @@ const testRegistry = {
         args: (input) => [input],
         clone: true,
     },
+    // C# の島（C# 拡張の resolveMethodSignatures / analyzeMethod の結果はモック）
+    'change-set-csharp': {
+        fn: (input) => require(path.join(helpersDir, 'change-set.js')).composeCsharp(input),
+        args: (input) => [input],
+        clone: true,
+    },
     'change-set-java-methods': {
         fn: (input) => require(path.join(helpersDir, 'change-set.js')).javaMethods(input),
         args: (input) => [input],

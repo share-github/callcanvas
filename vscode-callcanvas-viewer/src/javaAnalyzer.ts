@@ -233,8 +233,8 @@ export async function analyzeNextLevelJava(
     const jarPath = findAnalyzerJar(context, workspaceRoot);
     log(`JAR path: ${jarPath}`);
     if (!jarPath) {
-        logError('Could not find java-call-hierarchy-analyzer.jar');
-        vscode.window.showErrorMessage('Could not find java-call-hierarchy-analyzer.jar');
+        logError('Could not find java-call-hierarchy-analyzer.jar (Java Call Hierarchy extension not installed?)');
+        vscode.window.showErrorMessage('Java の解析器が見つかりません。Java Call Hierarchy 拡張（java-call-hierarchy）をインストールしてください');
         return;
     }
 
@@ -675,7 +675,7 @@ export async function analyzeIncomingCallsJava(
     const jarPath = findAnalyzerJar(context, workspaceRoot);
     log(`JAR path: ${jarPath}`);
     if (!jarPath) {
-        vscode.window.showErrorMessage('Analyzer JAR not found');
+        vscode.window.showErrorMessage('Java の解析器が見つかりません。Java Call Hierarchy 拡張（java-call-hierarchy）をインストールしてください');
         return;
     }
 

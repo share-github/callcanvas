@@ -161,4 +161,45 @@ function validate(input) {
     return changeSet().validateChangeSetCanvas(input.canvas, input.inputPaths);
 }
 
-module.exports = { composeAndCheck, composeClientside, javaMethods, validate, loadTs };
+/**
+ * C# のブロック（C# 拡張の resolveMethodSignatures / analyzeMethod の結果はモック）。clientside と同じ合成で、
+ * ブロックは blk-csharp、島は csharp-isl-N。symbols（定義へ移動）はキャンバスに取り込む
+ */
+function composeCsharp(input) {
+    const cs = changeSet();
+    const files = withDefaults(input.files);
+    const { canvas, csharpError } = cs.composeChangeSetCanvas({
+        kind: 'commit',
+        commit: 'h'.repeat(40),
+        base: 'b'.repeat(40),
+        files,
+        java: null,
+        csharp: input.csharp === undefined ? null : input.csharp,
+    });
+    const inputPaths = files.map(f => f.filePath);
+    const byId = new Map(canvas.windows.map(w => [w.id, w]));
+    const name = (id) => { const w = byId.get(id); return w ? (w.windowType === 'file' ? `file:${w.filePath}` : w.displayName) : `?${id}`; };
+    return {
+        request: cs.buildCsharpRequest(files),
+        invariantErrors: cs.validateChangeSetCanvas(canvas, inputPaths),
+        groups: canvas.groups.map(g => (g.parent ? `${g.kind}:${g.id}<${g.parent}` : `${g.kind}:${g.id}`)),
+        windows: canvas.windows.map(w => {
+            const o = { name: name(w.id), group: w.group, windowType: w.windowType || 'method', filePath: w.filePath };
+            if (w.change && w.change.flags) o.flags = w.change.flags;
+            if (w.change && w.change.label) o.label = w.change.label;
+            o.diffHunks = w.diffState && Array.isArray(w.diffState.hunks) ? w.diffState.hunks.map(h => `+${h.newStart},${h.newCount}`) : [];
+            if (Array.isArray(w.refs)) o.refs = w.refs.length;
+            return o;
+        }),
+        connections: canvas.connections.map(c => `${name(c.from)} -> ${name(c.to)}${c.callLine !== undefined ? ' @' + c.callLine : ''}${c.callEndCol !== undefined ? ':' + c.callEndCol : ''}`),
+        files: canvas.metadata.changeSet.files.map(f => {
+            const o = { path: f.path, block: f.block, inGraph: f.inGraph, windows: f.windows.map(name) };
+            if (f.reason) o.reason = f.reason;
+            return o;
+        }),
+        symbols: canvas.symbols ? Object.keys(canvas.symbols).sort().map(k => `${k} @ ${canvas.symbols[k].filePath}:${canvas.symbols[k].line}`) : null,
+        csharpError: csharpError || null,
+    };
+}
+
+module.exports = { composeAndCheck, composeClientside, composeCsharp, javaMethods, validate, loadTs };

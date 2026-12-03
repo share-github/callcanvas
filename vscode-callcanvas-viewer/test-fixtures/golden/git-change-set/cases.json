@@ -567,6 +567,9 @@
       "each": {
         "src/main/java/a/Foo.java": "java",
         "A.JAVA": "java",
+        "src/Api/UsersController.cs": "csharp",
+        "B.CS": "csharp",
+        "tools/build.csx": "other",
         "web/index.html": "clientside",
         "web/x.htm": "clientside",
         "web/f.xhtml": "other",
@@ -609,15 +612,17 @@
       },
       "counts": {
         "java": 2,
+        "csharp": 2,
         "clientside": 15,
         "xml": 2,
         "sql": 2,
-        "other": 20
+        "other": 21
       },
-      "inputCount": 41,
-      "total": 41,
+      "inputCount": 44,
+      "total": 44,
       "order": [
         "java",
+        "csharp",
         "clientside",
         "xml",
         "sql",
@@ -639,6 +644,7 @@
           "src/Gone.java",
           "src/New.java"
         ],
+        "csharp": [],
         "clientside": [
           "web/new.ts"
         ],
@@ -729,6 +735,93 @@
         }
       },
       "unknownBase": "Unknown revision: 'no-such-rev'"
+    }
+  },
+  {
+    "label": "UTF-8 でないソース（.NET Framework 時代の Shift_JIS）: 差分の行・git show・作業ツリーの内容を C# の解析器と同じ規則（UTF-8 → ANSI コードページ）で読む。同じ差分の UTF-8 のファイルは行ごとにそのまま",
+    "input": {
+      "scenario": "non-utf8"
+    },
+    "expected": {
+      "commitFiles": [
+        {
+          "filePath": "Notes.cs",
+          "hunks": [
+            {
+              "oldStart": 1,
+              "oldCount": 1,
+              "newStart": 1,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "remove",
+                  "content": "// メモ"
+                },
+                {
+                  "type": "add",
+                  "content": "// メモ（更新）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "filePath": "Receipt.cs",
+          "hunks": [
+            {
+              "oldStart": 3,
+              "oldCount": 2,
+              "newStart": 3,
+              "newCount": 2,
+              "lines": [
+                {
+                  "type": "remove",
+                  "content": "    // 金額の表記\r"
+                },
+                {
+                  "type": "remove",
+                  "content": "    string Format() { return \"円\"; }\r"
+                },
+                {
+                  "type": "add",
+                  "content": "    // 金額の表記（税込）\r"
+                },
+                {
+                  "type": "add",
+                  "content": "    string Format() { return \"円（税込）\"; }\r"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "base": "class Receipt\r\n{\r\n    // 金額の表記\r\n    string Format() { return \"円\"; }\r\n}\r\n",
+      "head": "class Receipt\r\n{\r\n    // 金額の表記（税込）\r\n    string Format() { return \"円（税込）\"; }\r\n}\r\n",
+      "workbenchHunks": [
+        {
+          "filePath": "Receipt.cs",
+          "hunks": [
+            {
+              "oldStart": 3,
+              "oldCount": 1,
+              "newStart": 3,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "remove",
+                  "content": "    // 金額の表記（税込）\r"
+                },
+                {
+                  "type": "add",
+                  "content": "    // 金額の表記（税込・端数切り捨て）\r"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "worktree": "class Receipt\r\n{\r\n    // 金額の表記（税込・端数切り捨て）\r\n    string Format() { return \"円（税込）\"; }\r\n}\r\n",
+      "bom": "円"
     }
   }
 ]

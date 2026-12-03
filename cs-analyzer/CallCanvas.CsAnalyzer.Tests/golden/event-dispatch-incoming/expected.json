@@ -1,0 +1,267 @@
+{
+  "autoLayout": true,
+  "metadata": {
+    "rootDir": "<workspace>",
+    "projectFile": "SampleDotnetApp.sln",
+    "analysis": {
+      "language": "csharp",
+      "root": "Sample.Domain.Events.RegistryMetrics#Increment(object?,UserEventArgs)",
+      "rootFilePath": "src/Sample.Domain/Events/RegistrySubscribers.cs",
+      "rootWindowId": "window-1",
+      "direction": "incoming",
+      "depth": -1
+    }
+  },
+  "windows": [
+    {
+      "id": "window-1",
+      "displayName": "RegistryMetrics # Increment",
+      "filePath": "src/Sample.Domain/Events/RegistrySubscribers.cs",
+      "language": "csharp",
+      "code": "    private void Increment(object? sender, UserEventArgs e) => Count++;",
+      "startLine": 35,
+      "endLine": 35,
+      "refs": [
+        {
+          "line": 35,
+          "col": 43,
+          "len": 13,
+          "symbol": "Sample.Domain.Events.UserEventArgs"
+        },
+        {
+          "line": 35,
+          "col": 63,
+          "len": 5,
+          "symbol": "Sample.Domain.Events.RegistryMetrics#Count"
+        }
+      ]
+    },
+    {
+      "id": "window-2",
+      "displayName": "RegistryMetrics # RegistryMetrics",
+      "filePath": "src/Sample.Domain/Events/RegistrySubscribers.cs",
+      "language": "csharp",
+      "code": "    // interface で登録する（発火は UserRegistry の Registered。実装しているイベントのチャネルにも届く）\n    public RegistryMetrics(INotifyingRegistry registry)\n    {\n        registry.Registered += new EventHandler<UserEventArgs>(Increment);\n    }",
+      "startLine": 29,
+      "endLine": 33,
+      "refs": [
+        {
+          "line": 30,
+          "col": 27,
+          "len": 18,
+          "symbol": "Sample.Domain.Events.INotifyingRegistry"
+        },
+        {
+          "line": 32,
+          "col": 48,
+          "len": 13,
+          "symbol": "Sample.Domain.Events.UserEventArgs"
+        }
+      ]
+    },
+    {
+      "id": "window-3",
+      "displayName": "UserRegistry # Register",
+      "filePath": "src/Sample.Domain/Events/UserRegistry.cs",
+      "language": "csharp",
+      "code": "    public void Register(string name)\n    {\n        var normalized = _normalize(name);\n        _names.Add(normalized);\n        Registered?.Invoke(this, new UserEventArgs(normalized));\n    }",
+      "startLine": 28,
+      "endLine": 33,
+      "refs": [
+        {
+          "line": 30,
+          "col": 25,
+          "len": 10,
+          "symbol": "Sample.Domain.Events.UserRegistry#_normalize"
+        },
+        {
+          "line": 31,
+          "col": 8,
+          "len": 6,
+          "symbol": "Sample.Domain.Events.UserRegistry#_names"
+        },
+        {
+          "line": 32,
+          "col": 37,
+          "len": 13,
+          "symbol": "Sample.Domain.Events.UserEventArgs"
+        }
+      ]
+    },
+    {
+      "id": "window-4",
+      "displayName": "UserRegistry # RegisterLegacy",
+      "filePath": "src/Sample.Domain/Events/UserRegistry.cs",
+      "language": "csharp",
+      "code": "    // .NET Framework 時代の書き方: ローカルに写してから呼ぶ\n    public void RegisterLegacy(string name)\n    {\n        _names.Add(name);\n        var handler = Registered;\n        if (handler != null) handler(this, new UserEventArgs(name));\n    }",
+      "startLine": 35,
+      "endLine": 41,
+      "refs": [
+        {
+          "line": 38,
+          "col": 8,
+          "len": 6,
+          "symbol": "Sample.Domain.Events.UserRegistry#_names"
+        },
+        {
+          "line": 40,
+          "col": 47,
+          "len": 13,
+          "symbol": "Sample.Domain.Events.UserEventArgs"
+        }
+      ]
+    },
+    {
+      "id": "window-5",
+      "displayName": "RegistrySetup # Wire",
+      "filePath": "src/Sample.Domain/Events/RegistrySubscribers.cs",
+      "language": "csharp",
+      "code": "    public static UserRegistry Wire()\n    {\n        var registry = new UserRegistry();\n        _ = new RegistryAudit(registry);\n        _ = new RegistryMetrics(registry);\n        registry.Register(\"alice\");\n        return registry;\n    }",
+      "startLine": 40,
+      "endLine": 47,
+      "refs": [
+        {
+          "line": 40,
+          "col": 18,
+          "len": 12,
+          "symbol": "Sample.Domain.Events.UserRegistry"
+        },
+        {
+          "line": 42,
+          "col": 27,
+          "len": 12,
+          "symbol": "Sample.Domain.Events.UserRegistry"
+        },
+        {
+          "line": 43,
+          "col": 16,
+          "len": 13,
+          "symbol": "Sample.Domain.Events.RegistryAudit"
+        },
+        {
+          "line": 44,
+          "col": 16,
+          "len": 15,
+          "symbol": "Sample.Domain.Events.RegistryMetrics"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection-1",
+      "from": "window-2",
+      "to": "window-1",
+      "callLine": 32,
+      "callEndLine": 32,
+      "callEndCol": 73
+    },
+    {
+      "id": "connection-2",
+      "from": "window-3",
+      "to": "window-1",
+      "callLine": 32,
+      "callEndLine": 32,
+      "callEndCol": 63,
+      "dispatch": true
+    },
+    {
+      "id": "connection-3",
+      "from": "window-4",
+      "to": "window-1",
+      "callLine": 40,
+      "callEndLine": 40,
+      "callEndCol": 67,
+      "dispatch": true
+    },
+    {
+      "id": "connection-4",
+      "from": "window-5",
+      "to": "window-2",
+      "callLine": 44,
+      "callEndLine": 44,
+      "callEndCol": 41
+    },
+    {
+      "id": "connection-5",
+      "from": "window-5",
+      "to": "window-3",
+      "callLine": 45,
+      "callEndLine": 45,
+      "callEndCol": 34
+    }
+  ],
+  "symbols": {
+    "Sample.Domain.Events.INotifyingRegistry": {
+      "kind": "type",
+      "displayName": "INotifyingRegistry",
+      "filePath": "src/Sample.Domain/Events/UserRegistry.cs",
+      "line": 11,
+      "typeKind": "interface"
+    },
+    "Sample.Domain.Events.RegistryAudit": {
+      "kind": "type",
+      "displayName": "RegistryAudit",
+      "filePath": "src/Sample.Domain/Events/RegistrySubscribers.cs",
+      "line": 4,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Events.RegistryMetrics": {
+      "kind": "type",
+      "displayName": "RegistryMetrics",
+      "filePath": "src/Sample.Domain/Events/RegistrySubscribers.cs",
+      "line": 25,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Events.RegistryMetrics#Count": {
+      "kind": "field",
+      "displayName": "RegistryMetrics # Count",
+      "filePath": "src/Sample.Domain/Events/RegistrySubscribers.cs",
+      "line": 27,
+      "type": "int",
+      "declaringClass": "Sample.Domain.Events.RegistryMetrics",
+      "static": false,
+      "final": false,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Events.UserEventArgs": {
+      "kind": "type",
+      "displayName": "UserEventArgs",
+      "filePath": "src/Sample.Domain/Events/UserRegistry.cs",
+      "line": 3,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Events.UserRegistry": {
+      "kind": "type",
+      "displayName": "UserRegistry",
+      "filePath": "src/Sample.Domain/Events/UserRegistry.cs",
+      "line": 17,
+      "typeKind": "class"
+    },
+    "Sample.Domain.Events.UserRegistry#_names": {
+      "kind": "field",
+      "displayName": "UserRegistry # _names",
+      "filePath": "src/Sample.Domain/Events/UserRegistry.cs",
+      "line": 19,
+      "type": "List<string>",
+      "declaringClass": "Sample.Domain.Events.UserRegistry",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    },
+    "Sample.Domain.Events.UserRegistry#_normalize": {
+      "kind": "field",
+      "displayName": "UserRegistry # _normalize",
+      "filePath": "src/Sample.Domain/Events/UserRegistry.cs",
+      "line": 21,
+      "type": "Func<string, string>",
+      "declaringClass": "Sample.Domain.Events.UserRegistry",
+      "static": false,
+      "final": true,
+      "enumConstant": false,
+      "value": null
+    }
+  }
+}

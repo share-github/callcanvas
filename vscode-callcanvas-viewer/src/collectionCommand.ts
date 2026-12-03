@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { readSourceFile } from './sourceText';
 import * as path from 'path';
 import * as fs from 'fs';
 import { log, logError } from './logger';
@@ -27,26 +28,28 @@ export type OpenCollectionResult = {
 };
 
 /**
- * Java / JS / TS ＋行の呼び出し階層。既存の API をそのまま呼ぶ（ルート再解析・変更集合と同じ）:
- * Java は resolveMethodSignature → analyzeMethod（下向き・深さ -1）、JS/TS は各拡張の resolveMethodSignatures → analyzeMethod。
+ * Java / C# / JS / TS ＋行の呼び出し階層。既存の API をそのまま呼ぶ（ルート再解析・変更集合と同じ）:
+ * Java / C# は resolveMethodSignature → analyzeMethod（下向き・深さ -1）、JS/TS は各拡張の resolveMethodSignatures → analyzeMethod。
  */
 async function analyzeItem(abs: string, line: number): Promise<CollectionAnalysis> {
     const lang = detectAnalysisLanguage(abs);
-    if (lang === 'java') {
+    if (lang === 'java' || lang === 'csharp') {
+        const api = lang === 'java' ? 'javaCallHierarchy' : 'csCallHierarchy';
+        const extName = lang === 'java' ? 'Java Call Hierarchy' : 'C# Call Hierarchy';
         let sig: string | null = null;
         try {
-            sig = await vscode.commands.executeCommand<string | null>('javaCallHierarchy.resolveMethodSignature', abs, line) ?? null;
+            sig = await vscode.commands.executeCommand<string | null>(`${api}.resolveMethodSignature`, abs, line) ?? null;
         } catch (error) {
-            return { success: false, error: `Java Call Hierarchy 拡張がインストールされていないか、エラーが発生しました（${error}）` };
+            return { success: false, error: `${extName} 拡張がインストールされていないか、エラーが発生しました（${error}）` };
         }
         if (!sig) return { success: false, error: `${line} 行にメソッドがありません` };
         try {
-            const r = await vscode.commands.executeCommand<CollectionAnalysis>('javaCallHierarchy.analyzeMethod',
+            const r = await vscode.commands.executeCommand<CollectionAnalysis>(`${api}.analyzeMethod`,
                 { filePath: abs, methodSignature: sig, depth: -1, direction: 'outgoing' });
-            if (!r || !r.success || !r.data) return { success: false, error: (r && r.error) || 'Java Call Hierarchy 拡張から結果がありません' };
+            if (!r || !r.success || !r.data) return { success: false, error: (r && r.error) || `${extName} 拡張から結果がありません` };
             return r;
         } catch (error) {
-            return { success: false, error: `Java Call Hierarchy 拡張でエラーが発生しました（${error}）` };
+            return { success: false, error: `${extName} 拡張でエラーが発生しました（${error}）` };
         }
     }
     const api = lang === 'typescript' ? 'tsCallHierarchy' : 'jsCallHierarchy';
@@ -118,7 +121,7 @@ export async function openCollection(openViewer: (jsonPath: vscode.Uri) => Promi
     const contents: Record<string, string | null> = {};
     for (const [file, abs] of absOf) {
         try {
-            contents[file] = fs.statSync(abs).isFile() ? fs.readFileSync(abs, 'utf-8') : null;
+            contents[file] = fs.statSync(abs).isFile() ? readSourceFile(abs) : null;
         } catch {
             contents[file] = null;
         }

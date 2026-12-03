@@ -62,6 +62,7 @@ function parseArgs(argv) {
             case 'no-browser': options.browser = false; break;
             case 'verbose': options.verbose = true; break;
             case 'json': options.json = true; break;
+            case 'existing': options.existing = true; break;
             case 'no-token': options.auth = false; break;
             case 'arg': options.arg.push(next()); break;
             case 'canvas': options.canvas = next(); break;
@@ -103,7 +104,7 @@ Usage:
   callcanvas open --file <path> [--line N] [--nvim <servername>] [--nvim-pid <pid>] [options]
   callcanvas serve [--file <path>] [--line N] [options]
   callcanvas command <commandId> [--arg <json>] [--file <path> --line N]
-  callcanvas build-index [--file <path>] [--root <dir>]
+  callcanvas build-index [--file <path>] [--root <dir>] [--existing]
   callcanvas changeset [<hash>|<A>..<B>|<A>...<B>|workbench|live] [--file <path>] [--nvim <servername>] [--json] [options]
                        <hash>: that commit's changes (against its first parent);
                        <A>..<B>: git diff A B; <A>...<B>: git diff A...B (from merge-base(A, B));
@@ -234,10 +235,15 @@ async function isAlive(session) {
 }
 
 function openInBrowser(url) {
-    const opener = process.env.BROWSER
-        || (process.platform === 'darwin' ? 'open' : (process.platform === 'win32' ? 'start' : 'xdg-open'));
+    // Windows の start は cmd の内部コマンドで実行ファイルが無い（spawn すると ENOENT で落ちた）。既定のブラウザは URL のハンドラで開く
+    const [opener, args] = process.env.BROWSER ? [process.env.BROWSER, [url]]
+        : process.platform === 'darwin' ? ['open', [url]]
+            : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+                : ['xdg-open', [url]];
     try {
-        spawn(opener, [url], { stdio: 'ignore', detached: true }).unref();
+        const child = spawn(opener, args, { stdio: 'ignore', detached: true, windowsHide: true });
+        child.on('error', () => { /* the URL is printed anyway */ });
+        child.unref();
     } catch { /* the URL is printed anyway */ }
 }
 
@@ -374,18 +380,47 @@ async function cmdServe(options) {
 }
 
 /**
- * `javaCallHierarchy.buildIndex` — the command behind `build-index`. The index is
- * what makes incoming-call analysis fast, and the Java extension builds it in the
+ * The commands behind `build-index`: `javaCallHierarchy.buildIndex` and `csCallHierarchy.buildIndex`.
+ * An index is what makes analysis fast without a resident process, and the extensions build it in the
  * background on demand; this is the explicit "build it now" route.
  */
-const BUILD_INDEX_COMMAND = 'javaCallHierarchy.buildIndex';
+const BUILD_INDEX_COMMANDS = { java: 'javaCallHierarchy.buildIndex', csharp: 'csCallHierarchy.buildIndex' };
+
+/** Where each kind of index lives under a project root (the C# one per solution: .callcanvas-cache/cs/<solution>/current). */
+function existingIndexKinds(root) {
+    const kinds = [];
+    if (fs.existsSync(path.join(root, '.callcanvas-cache', 'call-index.meta'))) {
+        kinds.push('java');
+    }
+    let solutions = [];
+    try {
+        solutions = fs.readdirSync(path.join(root, '.callcanvas-cache', 'cs'));
+    } catch { /* none */ }
+    if (solutions.some(name => fs.existsSync(path.join(root, '.callcanvas-cache', 'cs', name, 'current')))) {
+        kinds.push('csharp');
+    }
+    return kinds;
+}
+
+/**
+ * The kinds of index a project root takes: C# when the root holds a solution or project
+ * (that is how detectProjectRoot picks a C# root), Java otherwise (the Java extension finds its
+ * modules from there, as before).
+ */
+function projectIndexKinds(root) {
+    let entries = [];
+    try {
+        entries = fs.readdirSync(root);
+    } catch { /* none */ }
+    return entries.some(e => /\.(sln|slnx|csproj)$/i.test(e)) ? ['csharp'] : ['java'];
+}
 
 /** Commands may run for minutes (a full index build), so they get their own budget. */
 function commandTimeoutMs(options) {
     return (options.timeout ? options.timeout : 1800) * 1000;
 }
 
-async function cmdCommand(options, commandId = options._[1]) {
+async function cmdCommand(options, commandId = options._[1], commandArgs = options.arg.map(a => JSON.parse(a))) {
     if (!commandId) {
         throw new Error('a command id is required');
     }
@@ -399,7 +434,7 @@ async function cmdCommand(options, commandId = options._[1]) {
             line: options.line || 1,
             nvim: options.nvim || process.env.NVIM || null,
             command: commandId,
-            args: options.arg.map(a => JSON.parse(a))
+            args: commandArgs
         }, commandTimeoutMs(options));
         if (!result.ok) {
             throw new Error(result.error || 'the running host did not answer');
@@ -421,7 +456,7 @@ async function cmdCommand(options, commandId = options._[1]) {
         verbose: !!options.verbose
     });
     await host.start();
-    const value = await host.runCommand(commandId, options.arg.map(a => JSON.parse(a)), {
+    const value = await host.runCommand(commandId, commandArgs, {
         file: options.file,
         line: options.line
     });
@@ -625,7 +660,7 @@ function indexHookProjects(cwd) {
             }
         } catch { /* stale */ }
     }
-    return [...roots].filter(root => fs.existsSync(path.join(root, '.callcanvas-cache', 'call-index.meta')));
+    return [...roots].filter(root => existingIndexKinds(root).length > 0);
 }
 
 function pidAlive(file) {
@@ -638,7 +673,7 @@ function pidAlive(file) {
 }
 
 /**
- * `callcanvas index-hook` — the Claude Code Stop hook: update the Java call index in the background.
+ * `callcanvas index-hook` — the Claude Code Stop hook: update the call indexes (Java / C#) in the background.
  * Like notify it never gets in the AI's way (returns at once, prints nothing, always exits 0). A first
  * index is never built here (that is the person's call: the index lives in the project); only an
  * existing one is updated, incrementally. Turns ending during an update are folded into one more update
@@ -668,7 +703,7 @@ function cmdIndexHookRun(options) {
     try {
         do {
             fs.rmSync(pending, { force: true });
-            spawnSync(process.execPath, [__filename, 'build-index', '--root', root], { cwd: root, stdio: 'ignore' });
+            spawnSync(process.execPath, [__filename, 'build-index', '--root', root, '--existing'], { cwd: root, stdio: 'ignore' });
         } while (fs.existsSync(pending));
     } finally {
         try {
@@ -679,9 +714,17 @@ function cmdIndexHookRun(options) {
     }
 }
 
-/** `callcanvas build-index` — build the Java call index for this project. */
+/**
+ * `callcanvas build-index` — build (or update) the call index of this project: Java, or C# when the project
+ * root is a solution's directory. `--existing` updates only the indexes already there (the index hook).
+ */
 async function cmdBuildIndex(options) {
-    return cmdCommand(options, BUILD_INDEX_COMMAND);
+    const anchor = options.file ? path.resolve(options.file) : process.cwd();
+    const root = options.root ? path.resolve(options.root) : detectProjectRoot(anchor);
+    const kinds = options.existing ? existingIndexKinds(root) : projectIndexKinds(root);
+    for (const kind of kinds) {
+        await cmdCommand(options, BUILD_INDEX_COMMANDS[kind], kind === 'csharp' ? [{ filePath: options.file ? anchor : root }] : []);
+    }
 }
 
 async function cmdStatus(options) {

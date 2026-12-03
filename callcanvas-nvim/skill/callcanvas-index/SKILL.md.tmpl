@@ -1,13 +1,14 @@
 ---
 name: callcanvas-index
-description: "このプロジェクトの CallCanvas の Java 呼び出しインデックス（呼び出し階層・変更集合キャンバスを描く元）を構築・更新する。「インデックスを構築して」「インデックスを更新して」「index を作り直して」や build / rebuild / update the call index と頼まれたとき、またはインデックスが無い・自分の編集より古い状態で CallCanvas の解析をする前に使う。"
+description: "このプロジェクトの CallCanvas の呼び出しインデックス（Java / C#。呼び出し階層・変更集合キャンバスを描く元）を構築・更新する。「インデックスを構築して」「インデックスを更新して」「index を作り直して」や build / rebuild / update the call index と頼まれたとき、またはインデックスが無い・自分の編集より古い状態で CallCanvas の解析をする前に使う。"
 ---
 
-# CallCanvas: build / update the Java call index
+# CallCanvas: build / update the call index (Java / C#)
 
-CallCanvas draws Java call hierarchies and change-set canvases from a call index kept in the
-project (`<project>/.callcanvas-cache/`). Build it once, then update it after editing Java files;
-an update re-analyses only what the edits affect (the result is the same as a full build).
+CallCanvas draws Java and C# call hierarchies and change-set canvases from a call index kept in the
+project (`<project>/.callcanvas-cache/`; C# per solution under `.callcanvas-cache/cs/<solution>/`).
+Build it once, then update it after editing source files; an update re-analyses only what the edits
+affect (the result is the same as a full build).
 
 ```
 CALLCANVAS = {{CALLCANVAS}}
@@ -23,7 +24,10 @@ Run from the project (repository) directory, or pass `--root <dir>` / `--file <p
 
 - No editor or browser is needed; it starts what it needs and exits when done.
 - The project root is found like the editor does (multi-module Maven / Gradle builds are indexed
-  together from their root).
+  together from their root; for C#, the directory of the nearest solution `.sln` / `.slnx`, else the
+  nearest `.csproj`). A C# root builds the C# index, any other root the Java index.
+- C# needs the .NET SDK and a restored solution (`dotnet restore`); report a "not restored" error to
+  the user as is (restoring is their call).
 - The first build takes from seconds to several minutes depending on the project; later runs
   update incrementally. Let it finish (do not run it in the background and move on if the next
   step needs the index).
@@ -35,8 +39,8 @@ Run from the project (repository) directory, or pass `--root <dir>` / `--file <p
 ## When to run it
 
 - The user asks to build / rebuild / update the index.
-- The user wants a CallCanvas canvas (call hierarchy or change set) and `.callcanvas-cache/call-index.meta`
-  does not exist yet — ask before the first build of a large project, since it writes the
+- The user wants a CallCanvas canvas (call hierarchy or change set) and the index does not exist yet
+  (Java: `.callcanvas-cache/call-index.meta`; C#: `.callcanvas-cache/cs/<solution>/current`) — ask before the first build of a large project, since it writes the
   `.callcanvas-cache/` directory into their project.
 
 You usually do **not** need to update an existing index yourself after editing: when the

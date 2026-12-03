@@ -1,0 +1,73 @@
+{
+  "name": "csharp-call-hierarchy",
+  "displayName": "C# Call Hierarchy Analyzer",
+  "description": "Analyze and visualize C# (SDK-style .NET) method call hierarchies with Roslyn",
+  "version": "0.1.4",
+  "publisher": "share-github",
+  "license": "MIT",
+  "author": "share-github",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:csharp"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "csCallHierarchy.openCallCanvasViewer",
+        "title": "CallCanvas: Open Viewer with File (C#)",
+        "category": "C# Call Hierarchy"
+      },
+      {
+        "command": "csCallHierarchy.buildIndex",
+        "title": "Build Call Index (C#)",
+        "category": "C# Call Hierarchy"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "csCallHierarchy.openCallCanvasViewer",
+          "when": "editorLangId == csharp",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "C# Call Hierarchy",
+      "properties": {
+        "csCallHierarchy.dotnetPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the dotnet executable (.NET 10 or later). Empty: PATH, DOTNET_ROOT, ~/.dotnet and the usual install locations"
+        },
+        "csCallHierarchy.projectPath": {
+          "type": "string",
+          "default": "",
+          "description": "Solution (.sln/.slnx) or project (.csproj) to load, relative to the workspace folder. Empty: the nearest solution above the file (then the nearest .csproj)"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "build-analyzer": "node scripts/build-analyzer.js",
+    "package": "npx vsce package --allow-missing-repository",
+    "test": "npm run compile && node test-fixtures/golden/run-test.js",
+    "test:update": "npm run compile && node test-fixtures/golden/run-test.js --update"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.7.1",
+    "typescript": "^5.3.0"
+  }
+}

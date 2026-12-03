@@ -1,0 +1,536 @@
+[
+  {
+    "label": "C# の島: 変更メソッドを種にして C# 拡張の analyzeMethod（下向き）で別の種への最短経路を結ぶ（interface の宣言は経由 via）・単独の島・メソッド外の hunk（Program.cs のトップレベル文）・symbols を取り込む・ブロックは blk-csharp",
+    "input": {
+      "files": [
+        {
+          "filePath": "src/Api/UsersController.cs",
+          "status": "modified",
+          "hunks": [
+            {
+              "oldStart": 22,
+              "oldCount": 0,
+              "newStart": 22,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "add",
+                  "content": "        var user = _userService.FindUser(id);"
+                }
+              ]
+            }
+          ],
+          "headContent": "..."
+        },
+        {
+          "filePath": "src/Domain/UserService.cs",
+          "status": "modified",
+          "hunks": [
+            {
+              "oldStart": 1,
+              "oldCount": 0,
+              "newStart": 1,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "add",
+                  "content": "using System.Linq;"
+                }
+              ]
+            },
+            {
+              "oldStart": 20,
+              "oldCount": 0,
+              "newStart": 20,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "add",
+                  "content": "        return _repository.FindById(id);"
+                }
+              ]
+            }
+          ],
+          "headContent": "using System.Linq;\n..."
+        },
+        {
+          "filePath": "src/Domain/Clock.cs",
+          "status": "added",
+          "hunks": [
+            {
+              "oldStart": 5,
+              "oldCount": 0,
+              "newStart": 5,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "add",
+                  "content": "    public static DateTime Now() => DateTime.UtcNow;"
+                }
+              ]
+            }
+          ],
+          "headContent": "..."
+        },
+        {
+          "filePath": "src/Api/Program.cs",
+          "status": "modified",
+          "hunks": [
+            {
+              "oldStart": 3,
+              "oldCount": 0,
+              "newStart": 3,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "add",
+                  "content": "app.Run();"
+                }
+              ]
+            }
+          ],
+          "headContent": "..."
+        },
+        {
+          "filePath": "src/Domain/Old.cs",
+          "status": "deleted",
+          "hunks": [
+            {
+              "oldStart": 1,
+              "oldCount": 1,
+              "newStart": 0,
+              "newCount": 0,
+              "lines": [
+                {
+                  "type": "remove",
+                  "content": "class Old {}"
+                }
+              ]
+            }
+          ],
+          "headContent": null,
+          "baseContent": "class Old {}"
+        }
+      ],
+      "csharp": {
+        "lineSignatures": {
+          "src/Api/UsersController.cs": {
+            "22": "Api.UsersController#Get(int)"
+          },
+          "src/Domain/UserService.cs": {
+            "1": null,
+            "20": "Domain.UserService#FindUser(int)"
+          },
+          "src/Domain/Clock.cs": {
+            "5": "Domain.Clock#Now()"
+          },
+          "src/Api/Program.cs": {
+            "3": null
+          }
+        },
+        "analyses": {
+          "src/Api/UsersController.cs\nApi.UsersController#Get(int)": {
+            "success": true,
+            "data": {
+              "autoLayout": true,
+              "metadata": {
+                "analysis": {
+                  "language": "csharp",
+                  "root": "Api.UsersController#Get(int)",
+                  "rootWindowId": "window-1",
+                  "direction": "outgoing",
+                  "depth": -1
+                }
+              },
+              "windows": [
+                {
+                  "id": "window-1",
+                  "displayName": "UsersController # Get",
+                  "filePath": "src/Api/UsersController.cs",
+                  "language": "csharp",
+                  "code": "    public User Get(int id)\n    {\n        var user = _userService.FindUser(id);\n        return user;\n    }",
+                  "startLine": 20,
+                  "endLine": 27,
+                  "refs": [
+                    {
+                      "line": 20,
+                      "col": 11,
+                      "len": 4,
+                      "symbol": "Domain.User"
+                    }
+                  ]
+                },
+                {
+                  "id": "window-2",
+                  "displayName": "IUserService # FindUser",
+                  "filePath": "src/Domain/IUserService.cs",
+                  "language": "csharp",
+                  "code": "    User? FindUser(int id);",
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                {
+                  "id": "window-3",
+                  "displayName": "UserService # FindUser",
+                  "filePath": "src/Domain/UserService.cs",
+                  "language": "csharp",
+                  "code": "    public User? FindUser(int id)\n    {\n        return _repository.FindById(id);\n    }",
+                  "startLine": 18,
+                  "endLine": 21
+                }
+              ],
+              "connections": [
+                {
+                  "id": "connection-1",
+                  "from": "window-1",
+                  "to": "window-2",
+                  "callLine": 22,
+                  "callEndLine": 22,
+                  "callEndCol": 44
+                },
+                {
+                  "id": "connection-2",
+                  "from": "window-2",
+                  "to": "window-3",
+                  "callLine": 7,
+                  "callEndLine": 7
+                }
+              ],
+              "symbols": {
+                "Domain.User": {
+                  "kind": "type",
+                  "displayName": "User",
+                  "filePath": "src/Domain/User.cs",
+                  "line": 9,
+                  "typeKind": "class"
+                }
+              }
+            }
+          },
+          "src/Domain/UserService.cs\nDomain.UserService#FindUser(int)": {
+            "success": true,
+            "data": {
+              "autoLayout": true,
+              "metadata": {
+                "analysis": {
+                  "language": "csharp",
+                  "root": "Domain.UserService#FindUser(int)",
+                  "rootWindowId": "window-1",
+                  "direction": "outgoing",
+                  "depth": -1
+                }
+              },
+              "windows": [
+                {
+                  "id": "window-1",
+                  "displayName": "UserService # FindUser",
+                  "filePath": "src/Domain/UserService.cs",
+                  "language": "csharp",
+                  "code": "    public User? FindUser(int id)\n    {\n        return _repository.FindById(id);\n    }",
+                  "startLine": 18,
+                  "endLine": 21
+                },
+                {
+                  "id": "window-2",
+                  "displayName": "IUserRepository # FindById",
+                  "filePath": "src/Domain/IUserRepository.cs",
+                  "language": "csharp",
+                  "code": "    User? FindById(int id);",
+                  "startLine": 7,
+                  "endLine": 7
+                }
+              ],
+              "connections": [
+                {
+                  "id": "connection-1",
+                  "from": "window-1",
+                  "to": "window-2",
+                  "callLine": 20,
+                  "callEndLine": 20,
+                  "callEndCol": 40
+                }
+              ],
+              "symbols": {
+                "Domain.User": {
+                  "kind": "type",
+                  "displayName": "User",
+                  "filePath": "src/Domain/User.cs",
+                  "line": 9,
+                  "typeKind": "class"
+                },
+                "Domain.UserService#_repository": {
+                  "kind": "field",
+                  "displayName": "UserService # _repository",
+                  "filePath": "src/Domain/UserService.cs",
+                  "line": 9,
+                  "type": "IUserRepository",
+                  "declaringClass": "Domain.UserService",
+                  "static": false,
+                  "final": true,
+                  "enumConstant": false,
+                  "value": null
+                }
+              }
+            }
+          },
+          "src/Domain/Clock.cs\nDomain.Clock#Now()": {
+            "success": true,
+            "data": {
+              "autoLayout": true,
+              "metadata": {
+                "analysis": {
+                  "rootWindowId": "window-1"
+                }
+              },
+              "windows": [
+                {
+                  "id": "window-1",
+                  "displayName": "Clock # Now",
+                  "filePath": "src/Domain/Clock.cs",
+                  "language": "csharp",
+                  "code": "    public static DateTime Now() => DateTime.UtcNow;",
+                  "startLine": 5,
+                  "endLine": 5
+                }
+              ],
+              "connections": []
+            }
+          }
+        },
+        "includeEdges": []
+      }
+    },
+    "expected": {
+      "request": [
+        {
+          "path": "src/Api/UsersController.cs",
+          "kind": "csharp",
+          "lines": [
+            22
+          ]
+        },
+        {
+          "path": "src/Domain/UserService.cs",
+          "kind": "csharp",
+          "lines": [
+            1,
+            20
+          ]
+        },
+        {
+          "path": "src/Domain/Clock.cs",
+          "kind": "csharp",
+          "lines": [
+            5
+          ]
+        },
+        {
+          "path": "src/Api/Program.cs",
+          "kind": "csharp",
+          "lines": [
+            3
+          ]
+        }
+      ],
+      "invariantErrors": [],
+      "groups": [
+        "csharp:blk-csharp",
+        "island:csharp-isl-1<blk-csharp",
+        "island:csharp-isl-2<blk-csharp"
+      ],
+      "windows": [
+        {
+          "name": "UsersController # Get",
+          "group": "csharp-isl-1",
+          "windowType": "method",
+          "filePath": "src/Api/UsersController.cs",
+          "diffHunks": [
+            "+22,1"
+          ],
+          "refs": 1
+        },
+        {
+          "name": "UserService # FindUser",
+          "group": "csharp-isl-1",
+          "windowType": "method",
+          "filePath": "src/Domain/UserService.cs",
+          "diffHunks": [
+            "+20,1"
+          ]
+        },
+        {
+          "name": "IUserService # FindUser",
+          "group": "csharp-isl-1",
+          "windowType": "via",
+          "filePath": "src/Domain/IUserService.cs",
+          "diffHunks": []
+        },
+        {
+          "name": "Clock # Now",
+          "group": "csharp-isl-2",
+          "windowType": "method",
+          "filePath": "src/Domain/Clock.cs",
+          "diffHunks": [
+            "+5,1"
+          ]
+        },
+        {
+          "name": "file:src/Domain/UserService.cs",
+          "group": "blk-csharp",
+          "windowType": "file",
+          "filePath": "src/Domain/UserService.cs",
+          "flags": [
+            "outsideMethod"
+          ],
+          "label": "メソッド外の変更",
+          "diffHunks": [
+            "+1,1"
+          ]
+        },
+        {
+          "name": "file:src/Api/Program.cs",
+          "group": "blk-csharp",
+          "windowType": "file",
+          "filePath": "src/Api/Program.cs",
+          "flags": [
+            "outsideMethod"
+          ],
+          "label": "メソッド外の変更",
+          "diffHunks": [
+            "+3,1"
+          ]
+        },
+        {
+          "name": "file:src/Domain/Old.cs",
+          "group": "blk-csharp",
+          "windowType": "file",
+          "filePath": "src/Domain/Old.cs",
+          "flags": [
+            "deleted"
+          ],
+          "label": "削除（base 時点の内容）",
+          "diffHunks": []
+        }
+      ],
+      "connections": [
+        "UsersController # Get -> IUserService # FindUser @22:44",
+        "IUserService # FindUser -> UserService # FindUser @7"
+      ],
+      "files": [
+        {
+          "path": "src/Api/UsersController.cs",
+          "block": "csharp",
+          "inGraph": true,
+          "windows": [
+            "UsersController # Get"
+          ]
+        },
+        {
+          "path": "src/Domain/UserService.cs",
+          "block": "csharp",
+          "inGraph": true,
+          "windows": [
+            "UserService # FindUser",
+            "file:src/Domain/UserService.cs"
+          ]
+        },
+        {
+          "path": "src/Domain/Clock.cs",
+          "block": "csharp",
+          "inGraph": true,
+          "windows": [
+            "Clock # Now"
+          ]
+        },
+        {
+          "path": "src/Api/Program.cs",
+          "block": "csharp",
+          "inGraph": true,
+          "windows": [
+            "file:src/Api/Program.cs"
+          ]
+        },
+        {
+          "path": "src/Domain/Old.cs",
+          "block": "csharp",
+          "inGraph": false,
+          "windows": [
+            "file:src/Domain/Old.cs"
+          ]
+        }
+      ],
+      "symbols": [
+        "Domain.User @ src/Domain/User.cs:9",
+        "Domain.UserService#_repository @ src/Domain/UserService.cs:9"
+      ],
+      "csharpError": null
+    }
+  },
+  {
+    "label": "C# 拡張が無い（csharp=null）: .cs はファイル単位（analysisFailed）で漏れなし・理由を csharpError に出す",
+    "input": {
+      "files": [
+        {
+          "filePath": "src/Api/UsersController.cs",
+          "status": "modified",
+          "hunks": [
+            {
+              "oldStart": 22,
+              "oldCount": 0,
+              "newStart": 22,
+              "newCount": 1,
+              "lines": [
+                {
+                  "type": "add",
+                  "content": "        var user = _userService.FindUser(id);"
+                }
+              ]
+            }
+          ],
+          "headContent": "..."
+        }
+      ]
+    },
+    "expected": {
+      "request": [
+        {
+          "path": "src/Api/UsersController.cs",
+          "kind": "csharp",
+          "lines": [
+            22
+          ]
+        }
+      ],
+      "invariantErrors": [],
+      "groups": [
+        "csharp:blk-csharp"
+      ],
+      "windows": [
+        {
+          "name": "file:src/Api/UsersController.cs",
+          "group": "blk-csharp",
+          "windowType": "file",
+          "filePath": "src/Api/UsersController.cs",
+          "label": "解析に失敗したためグラフ外",
+          "diffHunks": [
+            "+22,1"
+          ]
+        }
+      ],
+      "connections": [],
+      "files": [
+        {
+          "path": "src/Api/UsersController.cs",
+          "block": "csharp",
+          "inGraph": false,
+          "windows": [
+            "file:src/Api/UsersController.cs"
+          ],
+          "reason": "analysisFailed"
+        }
+      ],
+      "symbols": null,
+      "csharpError": "C# の解析に失敗したファイルはファイル単位で表示します: src/Api/UsersController.cs: C# Call Hierarchy 拡張がありません"
+    }
+  }
+]

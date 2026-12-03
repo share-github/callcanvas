@@ -1,0 +1,1 @@
+{ "description": "メソッドグループ Select(Describe) は受け取る呼び出しの位置、ラムダの中の呼び出しは外側のメンバー", "file": "src/Sample.Api/Controllers/UsersController.cs", "root": "Sample.Api.Controllers.UsersController#ActiveNames()" }

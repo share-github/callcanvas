@@ -1,0 +1,7 @@
+[
+  null,
+  "Sample.Api.Controllers.UsersController#.ctor(IUserService)",
+  "Sample.Api.Controllers.UsersController#Get(int)",
+  "Sample.Api.Controllers.UsersController#Create(string,string)",
+  null
+]
