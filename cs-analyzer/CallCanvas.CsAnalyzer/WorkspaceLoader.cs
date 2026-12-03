@@ -50,6 +50,22 @@ public static class WorkspaceLoader
             log("[workspace] " + e.Diagnostic.Kind + ": " + e.Diagnostic.Message);
         });
 
+        try
+        {
+            return await OpenAndCheckAsync(workspace, projectFile, failures, log);
+        }
+        catch (Exception e) when (e is not AnalyzerException)
+        {
+            // MSBuild（BuildHost）が起動できないなど。スタックトレースではなく、AI / 人が次の手を決められる 1 行にする
+            throw new AnalyzerException(SdkNotFound.Describe(e, failures, projectFile)
+                ?? "C# のプロジェクトを読み込めませんでした: " + projectFile + ": " + OneLine(e.Message));
+        }
+    }
+
+    static string OneLine(string s) => string.Join(" / ", s.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
+
+    static async Task<Solution> OpenAndCheckAsync(MSBuildWorkspace workspace, string projectFile, List<string> failures, Action<string> log)
+    {
         Solution solution;
         if (projectFile.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
@@ -124,8 +140,9 @@ public static class WorkspaceLoader
         var csharp = solution.Projects.Where(p => p.Language == LanguageNames.CSharp).ToList();
         if (csharp.Count == 0 || csharp.All(p => !p.Documents.Any()))
         {
-            throw new AnalyzerException("C# のプロジェクトを読み込めませんでした: " + projectFile
-                + (failures.Count > 0 ? " (" + string.Join("; ", failures) + ")" : ""));
+            throw new AnalyzerException(SdkNotFound.Describe(null, failures, projectFile)
+                ?? "C# のプロジェクトを読み込めませんでした: " + projectFile
+                + (failures.Count > 0 ? " (" + OneLine(string.Join("; ", failures)) + ")" : ""));
         }
         return solution;
     }

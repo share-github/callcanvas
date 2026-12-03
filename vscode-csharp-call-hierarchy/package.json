@@ -2,7 +2,7 @@
   "name": "csharp-call-hierarchy",
   "displayName": "C# Call Hierarchy Analyzer",
   "description": "Analyze and visualize C# (SDK-style .NET) method call hierarchies with Roslyn",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "share-github",
   "license": "MIT",
   "author": "share-github",

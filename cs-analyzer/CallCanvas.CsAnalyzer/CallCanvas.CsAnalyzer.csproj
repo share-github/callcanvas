@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>callcanvas-cs-analyzer</AssemblyName>
     <RootNamespace>CallCanvas.CsAnalyzer</RootNamespace>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
     <!-- dotnet callcanvas-cs-analyzer.dll で起動する（RID ごとの実行ファイルは作らない） -->
     <UseAppHost>false</UseAppHost>
     <InvariantGlobalization>true</InvariantGlobalization>

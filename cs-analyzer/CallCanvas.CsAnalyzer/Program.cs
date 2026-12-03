@@ -82,8 +82,8 @@ public sealed class Cli(TextWriter stdout, TextWriter stderr, SolutionCache? cac
             }
             catch (Exception e)
             {
-                // 1 つのリクエストの失敗で常駐を止めない
-                errText.WriteLine("[ERROR] " + e.Message);
+                // 1 つのリクエストの失敗で常駐を止めない。拡張は [ERROR] の行だけを読むので複数行のメッセージは 1 行にする
+                errText.WriteLine("[ERROR] " + string.Join(" / ", e.Message.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)));
                 code = 1;
             }
             var response = new JsonObject

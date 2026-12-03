@@ -55,6 +55,54 @@ public class CliTest
     }
 
     /// <summary>
+    /// global.json が入っていない .NET SDK を指定していると MSBuild が起動できない。スタックトレースではなく、
+    /// 何が足りず何をすれば直るか（指定の版・入れる SDK・global.json の場所・入っている SDK）を [ERROR] の 1 行で出す
+    /// （拡張・nvim ホスト・AI は [ERROR] の行だけを読む。常駐（serve）でも同じ）
+    /// </summary>
+    [Fact]
+    public async Task MissingSdkPinnedByGlobalJsonIsOneActionableErrorLine()
+    {
+        var dir = Path.GetDirectoryName(Sample.TempFile("x"))!;
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "global.json"), "{ // 入っていない版\n \"sdk\": { \"version\": \"1.0.100\", \"rollForward\": \"disable\" } }");
+        File.WriteAllText(Path.Combine(dir, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+        File.WriteAllText(Path.Combine(dir, "A.cs"), "class A { void M() {} }");
+        var output = Path.Combine(dir, "out.json");
+        string[][] commands =
+        [
+            ["analyze", "--workspace", dir, "--file", Path.Combine(dir, "A.cs"), "--root", "A#M()", "--output", output, "--index", "off"],
+            ["build-index", "--workspace", dir, "--file", dir],
+        ];
+        foreach (var args in commands)
+        {
+            var stderr = new StringWriter();
+            Assert.Equal(1, await new Cli(TextWriter.Null, stderr, null).RunAsync(args));
+            AssertOneActionableLine(stderr.ToString(), dir);
+        }
+        Assert.False(File.Exists(output));
+
+        // 常駐でも同じ 1 行
+        var request = new System.Text.Json.Nodes.JsonObject { ["id"] = 1, ["args"] = new System.Text.Json.Nodes.JsonArray(commands[0].Select(a => (System.Text.Json.Nodes.JsonNode)a!).ToArray()) };
+        var response = new StringWriter();
+        await Cli.ServeAsync(new StringReader(request.ToJsonString() + "\n"), response, new SolutionCache());
+        var reply = System.Text.Json.Nodes.JsonNode.Parse(response.ToString())!;
+        Assert.Equal(1, (int)reply["code"]!);
+        AssertOneActionableLine((string)reply["stderr"]!, dir);
+    }
+
+    static void AssertOneActionableLine(string stderr, string dir)
+    {
+        var errors = stderr.Split('\n').Where(l => l.StartsWith("[ERROR]")).ToList();
+        var error = Assert.Single(errors);
+        Assert.Contains("global.json が .NET SDK 1.0.100（rollForward: disable）を指定", error);
+        Assert.Contains("https://dotnet.microsoft.com/download/dotnet/1.0", error);
+        Assert.Contains("消さない", error);
+        Assert.Contains(Path.Combine(dir, "global.json"), error);
+        Assert.Contains("入っている SDK: 10.", error);
+        Assert.DoesNotContain("   at ", error);
+    }
+
+    /// <summary>
     /// ソリューション構成でビルドしないプロジェクト（restore されない）があっても、ビルドするプロジェクトを解析できる
     /// （OrchardCore の slnx の &lt;Build Project="false" /&gt; のテスト用プロジェクトで踏んだ）
     /// </summary>

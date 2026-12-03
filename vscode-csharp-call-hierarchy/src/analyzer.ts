@@ -223,9 +223,10 @@ export function describeFailure(result: RunResult): string {
     if (/You must install or update \.NET|Framework: 'Microsoft\.NETCore\.App'/.test(stderr)) {
         return 'C# の解析器は .NET 10 以降のランタイムで動きます。.NET 10 SDK を入れるか、設定 csCallHierarchy.dotnetPath で指定してください';
     }
-    const errors = stderr.split('\n').filter(l => l.startsWith('[ERROR]')).map(l => l.substring('[ERROR] '.length));
+    // Windows では行末が CRLF（\r を残すと通知・AI が読む文に混ざる）
+    const errors = stderr.split(/\r?\n/).filter(l => l.startsWith('[ERROR]')).map(l => l.substring('[ERROR] '.length));
     if (errors.length > 0) { return errors.join(' / '); }
-    const lastLines = stderr.trim().split('\n').slice(-3).join(' / ');
+    const lastLines = stderr.trim().split(/\r?\n/).slice(-3).join(' / ');
     return lastLines || `解析器が終了コード ${result.code} で終わりました`;
 }
 
